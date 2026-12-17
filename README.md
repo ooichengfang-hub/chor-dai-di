@@ -31,6 +31,16 @@ A polished browser version of **Chor Dai Di (Big Two / 锄大D)** played with **
 | Full House / 4+1 | Compare the rank of the triple / the four |
 | Scoring | Each loser pays for the cards left in hand: 1–9 cards ×1, 10–12 cards ×2 (炒双), 13 cards ×3 (炒三). The winner collects the total. Scores carry across rounds |
 
+## 😜 Chaos Mode (搞笑模式)
+Choose **Classic** or **Chaos Mode** in the lobby before the game starts. **Play Solo** now opens a solo lobby for this choice. In an online room only the host can change the mode, and guests see the change live. A 😜 **Chaos Mode** pill appears in the HUD while it is on.
+
+In Chaos Mode, when **all 3 other players pass after your play** and you earn Free Control, you get one **Chaos Trick** before leading. This never happens on the opening 3♦ lead, or once someone has won the round.
+- **👁 Secret Peek (偷看):** pick an opponent and secretly see 3 random cards from their hand (all of them if they have fewer). Only you see the cards. Everyone else sees "👀 X secretly peeked at Y's cards!".
+- **🔄 Swap Card (换牌):** pick an opponent and give them 1 card from your hand. You get 1 random card from theirs in return. Only the two players involved see which cards changed hands. Everyone else sees "🔄 X swapped a card with Y!".
+- **⏭ Skip:** lead straight away.
+
+Bots use the tricks too: they spy on a player who is close to going out, or dump a weak low card on the opponent with the fewest cards. Each trick has its own sound (a sneaky chime for Peek, a comic boing for Swap). Classic Mode is unchanged.
+
 ## Online play
 - Click **Host a Room** to get a 4-character code and an invite link (`?room=CODE`). Friends open the link, or type the code, and press **Join**. The host presses **Start Game**, and bots fill any empty seats.
 - The game is **host-authoritative**: the host's browser holds the real game state and sends each player a sanitised view. You only receive your own cards, plus the number of cards everyone else holds.

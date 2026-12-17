@@ -17,6 +17,7 @@
   const APP = window.CDDApp = {
     mode: null, // 'solo' | 'host' | 'guest'
     game: null, view: null, mySeat: 0, sel: new Set(), sort: 'rank', lastSeq: -1, lastRound: -1, hintIdx: 0, hintKey: '',
+    chaos: false, lobbyChaos: false, trickStep: null, trickTarget: null, swapGive: null, peekShown: 0, peekDismissed: 0, swapShown: 0, swapDismissed: 0,
     peer: null, conns: [], hostConn: null, code: '', lobby: null, started: false, welcomed: false, joinTimer: null, helloTimer: null, botTimer: null, resultTimer: null
   };
 
@@ -58,9 +59,11 @@
     APP.mySeat = v.me;
     const evNew = v.seq !== APP.lastSeq;
     const newRound = v.round !== APP.lastRound;
-    if (newRound) { APP.sel.clear(); $('resultModal').classList.add('hidden'); clearTimeout(APP.resultTimer); APP.hintIdx = 0; }
+    if (newRound) { APP.sel.clear(); APP.peekDismissed = 0; APP.swapDismissed = 0; $('peekTray').classList.add('hidden'); $('swapNote').classList.add('hidden'); $('trickModal').classList.add('hidden'); APP.trickStep = null; $('resultModal').classList.add('hidden'); clearTimeout(APP.resultTimer); APP.hintIdx = 0; }
     $('roundLabel').textContent = 'Round ' + v.round;
     $('modeLabel').textContent = APP.mode === 'solo' ? 'Solo vs 3 Bots' : (APP.code ? 'Room ' + APP.code : '');
+    $('chaosPill').classList.toggle('hidden', !v.chaos);
+    const myTrick = v.chaos && v.pendingTrick === v.me && !v.over;
     // scores
     $('scoreStrip').innerHTML = v.seats.map((s, i) => '<span class="sc' + (i === v.me ? ' me' : '') + '">' + esc(i === v.me ? 'You' : s.name) + '<b class="' + (s.score > 0 ? 'pos' : s.score < 0 ? 'neg' : '') + '">' + (s.score > 0 ? '+' : '') + s.score + '</b></span>').join('');
     // seats
@@ -98,14 +101,18 @@
     }
     layoutPile();
     // status line
-    const turnName = v.seats[v.turn].name, mine = v.turn === v.me && !v.over;
+    const turnName = v.seats[v.turn].name, mine = v.turn === v.me && !v.over && v.pendingTrick == null;
     let st = '';
     if (v.over) st = v.result ? esc(v.seats[v.result.winner].name) + ' wins the round!' : 'Round over';
+    else if (v.pendingTrick !== null && v.pendingTrick !== undefined) st = mine ? '😜 Chaos Trick — choose Peek, Swap or Skip' : '😜 ' + esc(turnName) + ' is choosing a Chaos trick…';
     else if (v.needs3D) st = (mine ? 'Your lead' : esc(turnName) + ' leads') + ' — opening play must include ' + cardTxt(0);
     else if (!v.table) st = (mine ? 'You have' : esc(turnName) + ' has') + ' free control — lead any hand';
     else st = mine ? 'Beat ' + prettyName(v.table.name) + ' or Pass' : esc(turnName) + ' to play…';
     $('status').innerHTML = st;
     $('dock').classList.toggle('myturn', mine);
+    const tw = $('trickWait');
+    tw.classList.toggle('hidden', !(v.chaos && v.pendingTrick !== null && v.pendingTrick !== undefined && v.pendingTrick !== v.me && !v.over));
+    tw.textContent = '😜 ' + turnName + ' is choosing a Chaos trick…';
     // hand
     const hand = $('hand'), myHand = sortedHand(v.seats[v.me].hand || []);
     for (const c of [...APP.sel]) if (!myHand.includes(c)) APP.sel.delete(c);
@@ -121,7 +128,7 @@
         hand.appendChild(el);
       }
     }
-    for (const el of hand.querySelectorAll('.card')) el.classList.toggle('sel', APP.sel.has(+el.dataset.id));
+    for (const el of hand.querySelectorAll('.card')) { const id = +el.dataset.id; el.classList.toggle('sel', APP.sel.has(id)); el.classList.toggle('swap-pick', !!v.chaos && APP.trickStep === 'swapCard' && APP.swapGive === id); }
     layout();
     // events → sound + effects
     if (evNew) {
@@ -133,6 +140,17 @@
         else if (ev.kind === 'pass') AU.pass();
         else if (ev.kind === 'clear') { AU.clear(); const stl = $('status'); stl.innerHTML = 'All passed — ' + stl.innerHTML; stl.classList.remove('flash'); void stl.offsetWidth; stl.classList.add('flash'); }
         else if (ev.kind === 'win') { AU.slap(1); }
+        else if (ev.kind === 'trickOffer') { if (ev.seat === v.me) AU.turn(); }
+        else if (ev.kind === 'trickPeek') {
+          AU.peek();
+          const who = ev.seat === v.me ? 'You' : v.seats[ev.seat].name, tgt = ev.target === v.me ? 'your' : v.seats[ev.target].name + "'s";
+          toast('👀 ' + esc(who) + ' secretly peeked at ' + esc(tgt) + ' cards!', 2600);
+          const el = $('seat-' + rel(ev.seat)); el.classList.remove('sneaky'); void el.offsetWidth; el.classList.add('sneaky');
+        }
+        else if (ev.kind === 'trickSwap') {
+          AU.swap();
+          if (ev.seat !== v.me && ev.target !== v.me) toast('🔄 ' + esc(v.seats[ev.seat].name) + ' swapped a card with ' + esc(v.seats[ev.target].name) + '!', 2600);
+        }
         if (ev.kind !== 'win' && v.turn === v.me && !v.over && ev.seat !== v.me) setTimeout(() => AU.turn(), 160);
       }
     }
@@ -142,12 +160,90 @@
       APP.resultTimer = setTimeout(() => showResult(APP.view), FAST ? 200 : 1100);
     }
     APP.lastRound = v.round;
+    renderChaos(v);
     updatePreview();
+  }
+
+  // ---------- Chaos Mode UI ----------
+  function renderChaos(v) {
+    const modal = $('trickModal');
+    const myTrick = v.chaos && v.pendingTrick === v.me && !v.over;
+    if (myTrick) {
+      if (APP.trickShownFor !== v.trickSeq) { APP.trickShownFor = v.trickSeq; APP.trickStep = 'choose'; APP.trickTarget = null; APP.swapGive = null; clearSel(); }
+      modal.classList.remove('hidden');
+      const choosing = APP.trickStep !== 'swapCard';
+      $('trickStep1').classList.toggle('hidden', APP.trickStep !== 'choose');
+      $('trickStep2').classList.toggle('hidden', APP.trickStep === 'choose');
+      modal.classList.toggle('swapping', APP.trickStep === 'swapCard');
+      if (APP.trickStep !== 'choose') {
+        const swap = APP.trickStep !== 'peek';
+        $('trickQ').textContent = swap ? '1. Pick the opponent to swap with' : 'Pick the opponent to peek at (3 random cards)';
+        $('trickTargets').innerHTML = [1, 2, 3].map(k => (v.me + k) % 4).map(i => { const s = v.seats[i]; return '<button class="ttarget' + (APP.trickTarget === i ? ' on' : '') + '" data-target="' + i + '"' + (s.count ? '' : ' disabled') + '><span>' + esc(s.name) + '</span><small>' + WINDS[i] + ' · ' + s.count + ' card' + (s.count === 1 ? '' : 's') + '</small></button>'; }).join('');
+        $('swapPick').classList.toggle('hidden', !swap);
+        $('trickDoSwap').classList.toggle('hidden', !swap);
+        $('trickDoSwap').disabled = !(swap && APP.trickTarget !== null && APP.swapGive !== null);
+        $('swapGiveLbl').innerHTML = APP.swapGive !== null ? '— giving ' + cardTxt(APP.swapGive) : '';
+      }
+    } else {
+      if (!modal.classList.contains('hidden')) { modal.classList.add('hidden'); if (APP.trickStep === 'swapCard') clearSel(); }
+      APP.trickStep = null; APP.trickTarget = null; APP.swapGive = null;
+    }
+    // private peek tray
+    const tray = $('peekTray');
+    if (v.peek && v.peek.id !== APP.peekDismissed && !v.over) {
+      if (APP.peekShown !== v.peek.id) { APP.peekShown = v.peek.id; tray.classList.remove('hidden'); }
+      $('peekTitle').textContent = v.seats[v.peek.target].name + "'s cards (" + v.peek.cards.length + ' random)';
+      $('peekCards').innerHTML = v.peek.cards.map(c => '<div class="pk">' + K.face(c) + '</div>').join('');
+    } else tray.classList.add('hidden');
+    // private swap notice (actor and target only)
+    const note = $('swapNote');
+    if (v.swap && v.swap.id !== APP.swapDismissed && !v.over) {
+      if (APP.swapShown !== v.swap.id) {
+        APP.swapShown = v.swap.id; note.classList.remove('hidden');
+        const el = $('hand').querySelector('.card[data-id="' + v.swap.got + '"]'); if (el) { el.classList.remove('swapped-in'); void el.offsetWidth; el.classList.add('swapped-in'); }
+        clearTimeout(APP.swapTimer); APP.swapTimer = setTimeout(() => { APP.swapDismissed = v.swap.id; note.classList.add('hidden'); }, 7000);
+      }
+      $('swapTitle').textContent = v.swap.victim ? v.seats[v.swap.other].name + ' swapped a card with you!' : 'You swapped a card with ' + v.seats[v.swap.other].name + '!';
+      $('swapGave').innerHTML = K.face(v.swap.gave); $('swapGot').innerHTML = K.face(v.swap.got);
+    } else note.classList.add('hidden');
+  }
+  function trickAct(a) {
+    if (APP.mode === 'guest') { sendTo(APP.hostConn, { t: 'act', act: a }); return; }
+    hostAct(APP.mySeat, a);
+  }
+  function wireChaos() {
+    $('trickPeekBtn').onclick = () => { APP.trickStep = 'peek'; APP.trickTarget = null; renderChaos(APP.view); };
+    $('trickSwapBtn').onclick = () => { APP.trickStep = 'swap'; APP.trickTarget = null; APP.swapGive = null; renderChaos(APP.view); };
+    $('trickBackBtn').onclick = () => { APP.trickStep = 'choose'; APP.swapGive = null; renderChaos(APP.view); };
+    $('trickSkipBtn').onclick = () => trickAct({ type: 'trickSkip' });
+    $('trickTargets').onclick = e => {
+      const b = e.target.closest('.ttarget'); if (!b || b.disabled) return;
+      const t = +b.dataset.target; AU.tick();
+      if (APP.trickStep === 'peek') { trickAct({ type: 'trickPeek', target: t }); return; }
+      APP.trickTarget = t; APP.trickStep = 'swapCard'; APP.swapGive = null; renderChaos(APP.view);
+    };
+    $('trickDoSwap').onclick = () => { if (APP.trickTarget === null || APP.swapGive === null) return; trickAct({ type: 'trickSwap', target: APP.trickTarget, card: APP.swapGive }); };
+    $('peekOk').onclick = () => { if (APP.view && APP.view.peek) APP.peekDismissed = APP.view.peek.id; $('peekTray').classList.add('hidden'); };
+    $('swapOk').onclick = () => { if (APP.view && APP.view.swap) APP.swapDismissed = APP.view.swap.id; $('swapNote').classList.add('hidden'); };
+    for (const b of document.querySelectorAll('.mode-opt')) b.onclick = () => setChaos(b.dataset.chaos === '1');
+  }
+  function canSetMode() { return APP.mode === 'solo' || APP.mode === 'host'; }
+  function setChaos(on) {
+    if (!canSetMode()) return;
+    APP.lobbyChaos = !!on; AU.tick();
+    if (APP.mode === 'host') broadcastLobby(); else renderModeBox();
+  }
+  function renderModeBox() {
+    const on = !!APP.lobbyChaos, locked = !canSetMode();
+    for (const b of document.querySelectorAll('.mode-opt')) { const mine = (b.dataset.chaos === '1') === on; b.classList.toggle('on', mine); b.setAttribute('aria-checked', mine ? 'true' : 'false'); b.disabled = locked; }
+    $('modeDesc').textContent = on ? 'When all 3 others pass after your play, unlock Secret Peek 👁 or Swap Card 🔄 before you lead!' : 'Classic rules — no tricks.';
+    $('modeDesc').classList.toggle('chaos', on);
+    $('modeLock').classList.toggle('hidden', !locked);
   }
 
   function updatePreview() {
     const v = APP.view; if (!v) return;
-    const p = $('preview'), sel = [...APP.sel], mine = v.turn === v.me && !v.over;
+    const p = $('preview'), sel = [...APP.sel], mine = v.turn === v.me && !v.over && v.pendingTrick == null;
     let txt, cls = '';
     if (!sel.length) {
       if (v.over) txt = 'Round over';
@@ -203,12 +299,15 @@
       const c = e.target.closest('.card'); if (!c) return;
       AU.unlock();
       e.preventDefault();
-      const id = +c.dataset.id, to = !APP.sel.has(id);
+      const id = +c.dataset.id;
+      if (APP.trickStep === 'swapCard') { APP.swapGive = APP.swapGive === id ? null : id; AU.tick(); renderChaos(APP.view); for (const el of $('hand').querySelectorAll('.card')) el.classList.toggle('swap-pick', APP.swapGive === +el.dataset.id); updatePreview(); return; }
+      const to = !APP.sel.has(id);
       drag = { to, last: id };
       toggleCard(id, to);
     });
     window.addEventListener('pointermove', e => {
       if (!drag) return;
+      if (APP.trickStep === 'swapCard') return;
       const id = cardAt(e.clientX, e.clientY);
       if (id !== null && id !== drag.last) { drag.last = id; toggleCard(id, drag.to); }
     });
@@ -277,14 +376,19 @@
     const g = APP.game; if (!g || g.state.over) return;
     const S = g.state, seat = S.turn;
     if (!S.seats[seat].bot) return;
-    const ev = S.ev, base = FAST ? 90 : (ev && ev.kind === 'clear' ? 1150 : ev && ev.kind === 'deal' ? 1300 : 700 + Math.random() * 600);
+    const ev = S.ev, trickPending = S.pendingTrick === seat;
+    const base = FAST ? 90 : trickPending ? 1300 + Math.random() * 700 : (ev && (ev.kind === 'clear' || (ev.kind && ev.kind.indexOf('trick') === 0)) ? 1150 : ev && ev.kind === 'deal' ? 1300 : 700 + Math.random() * 600);
+    const tseq = S.trickSeq;
     APP.botTimer = setTimeout(() => {
       if (APP.game !== g || g.state.turn !== seat || g.state.over) return;
+      if (trickPending !== (g.state.pendingTrick === seat) || (trickPending && g.state.trickSeq !== tseq)) return;
       hostAct(seat, g.botMove(seat));
     }, base);
   }
   function startTable(defs) {
-    APP.game = new E.Game({ names: defs.map(d => d.name), bots: defs.map(d => d.bot) });
+    APP.chaos = !!APP.lobbyChaos;
+    APP.game = new E.Game({ names: defs.map(d => d.name), bots: defs.map(d => d.bot), chaos: APP.chaos });
+    APP.trickShownFor = 0; APP.peekShown = 0; APP.swapShown = 0;
     APP.mySeat = 0; APP.lastSeq = -1; APP.lastRound = -1; APP.shownResult = -1; APP.sel.clear();
     $('hand').dataset.sig = '';
     showScreen('screen-game');
@@ -294,9 +398,22 @@
     if (APP.mode === 'guest') return;
     if (APP.game && APP.game.nextRound()) { $('resultModal').classList.add('hidden'); afterChange(); }
   }
-  function startSolo() {
+  function startSolo() { // opens the solo lobby so the mode can be chosen before the deal
     AU.unlock(); leaveNet();
     APP.mode = 'solo'; APP.code = '';
+    showScreen('screen-lobby');
+    $('roomCode').textContent = '';
+    $('roomCode').parentElement.childNodes[0].textContent = 'Solo Game ';
+    $('inviteLink').textContent = '';
+    document.querySelector('.invite').classList.add('hidden');
+    $('copyBtn').classList.add('hidden'); $('shareBtn').classList.add('hidden');
+    $('startBtn').classList.remove('hidden');
+    renderLobby([{ name: myName() }, null, null, null], 0);
+    setStatus('lobbyStatus', 'Choose Classic or Chaos Mode, then press Start Game.');
+    renderModeBox();
+  }
+  function soloStart() {
+    if (APP.mode !== 'solo') return;
     startTable([{ name: myName(), bot: false }].concat(BOT_NAMES.map(n => ({ name: n, bot: true }))));
   }
 
@@ -330,7 +447,7 @@
   function hostRoom(tries) {
     AU.unlock(); leaveNet();
     tries = tries || 0;
-    APP.mode = 'host'; APP.started = false; APP.code = randCode(); APP.mySeat = 0;
+    APP.mode = 'host'; APP.started = false; APP.code = randCode(); APP.mySeat = 0; APP.lobbyChaos = !!APP.lobbyChaos;
     APP.lobby = [{ name: myName(), human: true, host: true }, null, null, null];
     APP.conns = [null, null, null, null];
     setStatus('titleStatus', 'Opening room…');
@@ -358,11 +475,12 @@
         if (!seat) { sendTo(conn, { t: 'reject', reason: 'This room is full (4 players).' }); setTimeout(() => conn.close(), 300); return; }
         const name = String(msg.name || 'Guest').replace(/[\u0000-\u001f]/g, '').slice(0, 14) || 'Guest';
         APP.lobby[seat] = { name, human: true }; APP.conns[seat] = conn; conn._seat = seat;
-        sendTo(conn, { t: 'welcome', welcomed: true, seat, code: APP.code });
+        sendTo(conn, { t: 'welcome', welcomed: true, seat, code: APP.code, chaos: !!APP.lobbyChaos });
         broadcastLobby();
       } else if (msg.t === 'act' && APP.started && conn._seat && APP.conns[conn._seat] === conn) {
         const a = msg.act || {};
-        hostAct(conn._seat, { type: a.type === 'play' ? 'play' : 'pass', cards: Array.isArray(a.cards) ? a.cards.map(Number).slice(0, 5) : [] });
+        if (a.type === 'trickSkip' || a.type === 'trickPeek' || a.type === 'trickSwap') hostAct(conn._seat, { type: a.type, target: Number(a.target), card: Number(a.card) });
+        else hostAct(conn._seat, { type: a.type === 'play' ? 'play' : 'pass', cards: Array.isArray(a.cards) ? a.cards.map(Number).slice(0, 5) : [] });
       }
     });
     conn.on('open', () => { const q = conn._q || []; conn._q = []; for (const m of q) { try { conn.send(m); } catch (e) {} } });
@@ -377,19 +495,23 @@
     if (s) { s.bot = true; s.connected = false; toast(esc(s.name) + ' left — a bot takes over'); afterChange(); }
   }
   const lobbyView = () => APP.lobby.map(x => x ? { name: x.name, host: !!x.host } : null);
-  function broadcastLobby() { const lv = lobbyView(); for (let i = 1; i < 4; i++) sendTo(APP.conns[i], { t: 'lobby', seats: lv, code: APP.code }); renderLobby(lv, 0); }
+  function broadcastLobby() { const lv = lobbyView(); for (let i = 1; i < 4; i++) sendTo(APP.conns[i], { t: 'lobby', seats: lv, code: APP.code, chaos: !!APP.lobbyChaos }); renderLobby(lv, 0); renderModeBox(); }
   function broadcastState() {
     if (APP.mode !== 'host' || !APP.started || !APP.game) return;
     for (let i = 1; i < 4; i++) { const c = APP.conns[i]; if (!c) continue; if (!c.open && c._q) c._q = c._q.filter(m => m.t !== 'state'); sendTo(c, { t: 'state', v: APP.game.viewFor(i) }); }
   }
   function showLobby() {
     showScreen('screen-lobby');
+    $('roomCode').parentElement.childNodes[0].textContent = 'Room ';
+    document.querySelector('.invite').classList.remove('hidden');
+    $('copyBtn').classList.remove('hidden');
     $('roomCode').textContent = APP.code;
     $('inviteLink').textContent = inviteLink();
     $('startBtn').classList.toggle('hidden', APP.mode !== 'host');
     $('shareBtn').classList.toggle('hidden', !navigator.share);
     setStatus('lobbyStatus', APP.mode === 'host' ? 'Share the code or link, then press Start Game.' : 'Joined! Waiting for the host to start…');
     if (APP.mode === 'host') renderLobby(lobbyView(), 0);
+    renderModeBox();
   }
   function renderLobby(seats, mySeat) {
     $('lobbySeats').innerHTML = seats.map((x, i) => '<div class="lseat' + (x ? ' human' : '') + '" data-seat="' + i + '"><span class="w">' + WIND_ZH[i] + '</span><span class="info"><div class="nm">' +
@@ -430,8 +552,8 @@
   }
   function onHostMsg(msg) {
     if (!msg || typeof msg !== 'object') return;
-    if (msg.t === 'welcome') { if (!APP.welcomed) { APP.welcomed = true; APP.mySeat = msg.seat; clearTimeout(APP.joinTimer); clearInterval(APP.helloTimer); setStatus('titleStatus', ''); showLobby(); } }
-    else if (msg.t === 'lobby') renderLobby(msg.seats, APP.mySeat);
+    if (msg.t === 'welcome') { if (!APP.welcomed) { APP.lobbyChaos = !!msg.chaos; APP.welcomed = true; APP.mySeat = msg.seat; clearTimeout(APP.joinTimer); clearInterval(APP.helloTimer); setStatus('titleStatus', ''); showLobby(); } }
+    else if (msg.t === 'lobby') { APP.lobbyChaos = !!msg.chaos; renderLobby(msg.seats, APP.mySeat); renderModeBox(); }
     else if (msg.t === 'reject') { leaveNet(); showScreen('screen-title'); setStatus('titleStatus', msg.reason || 'Could not join.', true); }
     else if (msg.t === 'start') { APP.started = true; APP.lastSeq = -1; APP.lastRound = -1; APP.shownResult = -1; $('hand').dataset.sig = ''; showScreen('screen-game'); }
     else if (msg.t === 'state') { if (!APP.started) APP.started = true; if ($('screen-game').classList.contains('hidden')) showScreen('screen-game'); render(msg.v); }
@@ -470,7 +592,7 @@
     $('hostBtn').onclick = () => hostRoom(0);
     $('joinBtn').onclick = () => joinRoom($('codeInput').value);
     $('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom($('codeInput').value); });
-    $('startBtn').onclick = hostStart;
+    $('startBtn').onclick = () => { if (APP.mode === 'solo') soloStart(); else hostStart(); };
     $('leaveLobbyBtn').onclick = leaveTable;
     $('copyBtn').onclick = () => { const l = inviteLink(); (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => toast('Invite link copied!'), () => { prompt('Copy this invite link:', l); }); };
     $('shareBtn').onclick = () => { navigator.share({ title: 'Chor Dai Di', text: 'Join my Chor Dai Di table! Room ' + APP.code, url: inviteLink() }).catch(() => {}); };
@@ -482,7 +604,7 @@
     for (const m of document.querySelectorAll('.modal')) m.addEventListener('click', e => { if ((e.target === m || e.target.hasAttribute('data-close')) && m.id !== 'resultModal') m.classList.add('hidden'); });
     for (const b of document.querySelectorAll('.soundToggle')) b.onclick = () => { AU.setMuted(!AU.isMuted()); refreshSoundBtns(); if (!AU.isMuted()) AU.tick(); };
     refreshSoundBtns();
-    setupHand();
+    setupHand(); wireChaos();
     document.addEventListener('pointerdown', () => AU.unlock(), { once: true });
     document.addEventListener('keydown', e => {
       if ($('screen-game').classList.contains('hidden') || e.target.tagName === 'INPUT') return;
@@ -495,6 +617,6 @@
     window.addEventListener('resize', () => { layout(); if (APP.view) render(APP.view); });
     window.addEventListener('orientationchange', () => setTimeout(layout, 200));
   }
-  APP.debug = { startSolo, hostAct, play, pass, hint, render };
+  APP.debug = { startSolo, soloStart, hostAct, play, pass, hint, render, trickAct, setChaos };
   init();
 })();

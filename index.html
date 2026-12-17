@@ -36,6 +36,15 @@
       <div class="invite"><span id="inviteLink" class="link-text"></span></div>
       <div class="invite-btns"><button id="copyBtn" class="btn small">📋 Copy Invite Link</button><button id="shareBtn" class="btn small hidden">↗ Share</button></div>
       <div id="lobbySeats" class="lobby-seats"></div>
+      <div class="mode-box" id="modeBox">
+        <div class="mode-title">Game mode</div>
+        <div class="mode-seg" role="radiogroup" aria-label="Game mode">
+          <button type="button" class="mode-opt on" id="modeClassic" data-chaos="0" role="radio" aria-checked="true">Classic</button>
+          <button type="button" class="mode-opt" id="modeChaos" data-chaos="1" role="radio" aria-checked="false">😜 Chaos Mode <small>搞笑模式</small></button>
+        </div>
+        <p class="mode-desc" id="modeDesc">Classic rules — no tricks.</p>
+        <p class="mode-lock hidden" id="modeLock">The host chooses the game mode.</p>
+      </div>
       <p class="hint-text">Empty seats are filled by AI Bots when the game starts.</p>
       <div id="lobbyStatus" class="status"></div>
       <div class="lobby-btns"><button id="leaveLobbyBtn" class="btn">Leave</button><button id="startBtn" class="btn gold">Start Game ▶</button></div>
@@ -46,7 +55,7 @@
   <section id="screen-game" class="screen hidden">
     <div class="table" id="table">
       <div class="hud">
-        <div class="hud-left"><span id="roundLabel" class="pill">Round 1</span><span id="modeLabel" class="pill dim"></span></div>
+        <div class="hud-left"><span id="roundLabel" class="pill">Round 1</span><span id="modeLabel" class="pill dim"></span><span id="chaosPill" class="pill chaos hidden">😜 Chaos Mode</span></div>
         <div id="scoreStrip" class="score-strip"></div>
         <div class="hud-right">
           <button id="sortBtn" class="icon-btn" title="Sort cards">⇅ <span>Rank</span></button>
@@ -62,6 +71,7 @@
         <div id="pile" class="pile"></div>
         <div id="pileLabel" class="pile-label"></div>
         <div id="status" class="table-status"></div>
+      <div id="trickWait" class="trick-wait hidden"></div>
       </div>
       <div class="me-tag" id="seat-0" data-rel="0"></div>
     </div>
@@ -78,6 +88,37 @@
       <div id="hand" class="hand"></div>
     </div>
   </section>
+</div>
+
+<!-- CHAOS: trick choice -->
+<div id="trickModal" class="modal chaos-modal hidden"><div class="modal-card trick-card">
+  <h2 id="trickTitle">😜 Chaos Trick!</h2>
+  <p class="trick-sub" id="trickSub">Everyone passed on your play — choose a trick before you lead.</p>
+  <div id="trickStep1" class="trick-step">
+    <button class="trick-opt" id="trickPeekBtn"><span class="emo">👁</span><b>Secret Peek</b><small>偷看 · see 3 random cards of one opponent</small></button>
+    <button class="trick-opt" id="trickSwapBtn"><span class="emo">🔄</span><b>Swap Card</b><small>换牌 · give 1 of your cards, get 1 random card back</small></button>
+    <button class="trick-opt skip" id="trickSkipBtn"><span class="emo">⏭</span><b>Skip</b><small>lead straight away</small></button>
+  </div>
+  <div id="trickStep2" class="trick-step hidden">
+    <p class="trick-q" id="trickQ"></p>
+    <div id="trickTargets" class="trick-targets"></div>
+    <div id="swapPick" class="swap-pick hidden"><p class="trick-q">2. Tap 1 card in your hand to give away <span id="swapGiveLbl"></span></p></div>
+    <div class="modal-btns"><button class="btn" id="trickBackBtn">← Back</button><button class="btn gold hidden" id="trickDoSwap">🔄 Swap!</button></div>
+  </div>
+</div></div>
+
+<!-- CHAOS: private peek view -->
+<div id="peekTray" class="peek-tray hidden" role="dialog" aria-label="Secret peek">
+  <div class="peek-head">👁 <span id="peekTitle">Secret peek</span></div>
+  <div id="peekCards" class="peek-cards"></div>
+  <div class="peek-foot"><span>Only you can see these</span><button class="btn small gold" id="peekOk">Got it</button></div>
+</div>
+
+<!-- CHAOS: private swap notice -->
+<div id="swapNote" class="swap-note hidden" role="status">
+  <div class="swap-head">🔄 <span id="swapTitle"></span></div>
+  <div class="swap-cards"><div class="swap-side"><span class="lbl">You gave</span><div class="scard" id="swapGave"></div></div><div class="swap-arrow">⇄</div><div class="swap-side"><span class="lbl">You got</span><div class="scard got" id="swapGot"></div></div></div>
+  <button class="btn small" id="swapOk">OK</button>
 </div>
 
 <!-- RESULT -->
@@ -115,6 +156,14 @@
           <li><b>Straight Flush</b>: compares like a straight (top card, then suit).</li>
         </ul></li>
     </ul>
+    <h3>😜 Chaos Mode (搞笑模式)</h3>
+    <p>Pick <b>Classic</b> or <b>Chaos Mode</b> in the lobby before the game starts (in an online room the host chooses). In Chaos Mode, whenever <b>all 3 other players pass after your play</b> and you earn <b>Free Control</b>, you unlock one <b>Chaos Trick</b> before leading:</p>
+    <ul>
+      <li><b>👁 Secret Peek (偷看)</b>: pick an opponent and secretly see <b>3 random cards</b> from their hand (all of them if they have fewer). Only you see the cards — everyone else just hears that you peeked!</li>
+      <li><b>🔄 Swap Card (换牌)</b>: pick an opponent, give them <b>1 card from your hand</b>, and get <b>1 random card</b> from theirs in return. Only the two of you see which cards changed hands.</li>
+      <li><b>⏭ Skip</b>: lead straight away.</li>
+    </ul>
+    <p>There is no trick on the opening 3♦︎ lead, and never after the round is won. Classic Mode is completely unchanged.</p>
     <h3>Scoring</h3>
     <p>Each loser pays the winner for cards left in hand: <b>1–9 cards ×1</b>, <b>10–12 cards ×2</b> (炒双 double), <b>13 cards ×3</b> (炒三 triple — never played a card). The winner collects the total. Scores carry across rounds.</p>
     <h3>Controls</h3>

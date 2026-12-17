@@ -198,6 +198,27 @@
     return pick.cards;
   }
 
+  // ---- Chaos Mode (搞笑模式): AI trick choice ----
+  /** Bot decides what to do when it earns Free Control in Chaos Mode. Uses only its own hand + opponents' card counts. */
+  function aiTrick(hand, opps) {
+    const targets = opps.filter(o => o.count > 0);
+    if (!targets.length || !hand.length) return { type: 'trickSkip' };
+    const fewest = targets.slice().sort((a, b) => a.count - b.count || a.seat - b.seat)[0];
+    const low = hand.slice().sort(byValue)[0];
+    const rc = {}; for (const c of hand) rc[rankOf(c)] = (rc[rankOf(c)] || 0) + 1;
+    const alone = rc[rankOf(low)] === 1 && rankOf(low) < 11;   // a weak lone low card is worth dumping
+    const giveAway = rankOf(low) <= 5;
+    const r = Math.random();
+    if (fewest.count <= 2 && r < 0.7) return { type: 'trickPeek', target: fewest.seat };            // spy on whoever is about to go out
+    if (alone && giveAway && r < 0.6) {
+      const weakest = hand.filter(c => rankOf(c) === rankOf(low)).sort(byValue)[0];
+      return { type: 'trickSwap', target: fewest.seat, card: weakest };
+    }
+    if (r < 0.3) return { type: 'trickPeek', target: targets[Math.floor(Math.random() * targets.length)].seat };
+    if (r < 0.6) return { type: 'trickSwap', target: fewest.seat, card: low };
+    return { type: 'trickSkip' };
+  }
+
   // ---- scoring ----
   function penalty(cardsLeft) {
     if (cardsLeft <= 0) return { mult: 0, pts: 0, label: '' };
@@ -215,10 +236,12 @@
       this.rng = opts.rng || Math.random;
       const names = opts.names || ['You', 'Ah Beng', 'Mei Ling', 'Uncle Lim'];
       const bots = opts.bots || [false, true, true, true];
+      this.chaos = !!opts.chaos;
       this.state = {
         seats: names.map((nm, i) => ({ name: nm, bot: !!bots[i], connected: true, hand: [], score: 0 })),
         round: 0, turn: 0, table: null, lastPlayer: null, passes: 0, passed: [false, false, false, false],
-        needs3D: true, over: false, result: null, seq: 0, ev: null, log: [], history: []
+        needs3D: true, over: false, result: null, seq: 0, ev: null, log: [], history: [],
+        pendingTrick: null, trickUsed: false, peek: null, swaps: [], trickSeq: 0
       };
       this.deal();
     }
@@ -230,15 +253,17 @@
       S.turn = S.seats.findIndex(s => s.hand.includes(THREE_D));
       S.table = null; S.lastPlayer = null; S.passes = 0; S.passed = [false, false, false, false];
       S.needs3D = true; S.over = false; S.result = null; S.log = []; S.history = [];
+      S.pendingTrick = null; S.trickUsed = false; S.peek = null; S.swaps = [];
       this.event('deal', S.turn, null);
       this.logLine(S.seats[S.turn].name + ' holds 3' + SUITS[0] + ' and leads.');
     }
-    event(kind, seat, combo) { const S = this.state; S.seq++; S.ev = { seq: S.seq, kind, seat, cards: combo ? combo.cards.slice() : null, name: combo ? combo.name : '', cat: combo ? combo.cat : 0, type: combo ? combo.type : '' }; }
+    event(kind, seat, combo, extra) { const S = this.state; S.seq++; S.ev = Object.assign({ seq: S.seq, kind, seat, cards: combo ? combo.cards.slice() : null, name: combo ? combo.name : '', cat: combo ? combo.cat : 0, type: combo ? combo.type : '' }, extra || {}); }
     logLine(t) { const L = this.state.log; L.push(t); if (L.length > 40) L.shift(); }
     legal(seat, ids) {
       const S = this.state;
       if (S.over) return { ok: false, msg: 'The round is over' };
       if (seat !== S.turn) return { ok: false, msg: 'Not your turn' };
+      if (S.pendingTrick !== null) return { ok: false, msg: 'Choose your Chaos trick first (Peek, Swap or Skip)' };
       if (!Array.isArray(ids) || !ids.every(c => S.seats[seat].hand.includes(c))) return { ok: false, msg: 'You do not hold those cards' };
       return evaluate(ids, S.table, S.needs3D);
     }
@@ -246,6 +271,7 @@
       if (!a || typeof a !== 'object') return { ok: false, msg: 'bad action' };
       if (a.type === 'play') return this.play(seat, a.cards);
       if (a.type === 'pass') return this.pass(seat);
+      if (a.type === 'trickSkip' || a.type === 'trickPeek' || a.type === 'trickSwap') return this.trick(seat, a);
       return { ok: false, msg: 'unknown action' };
     }
     play(seat, ids) {
@@ -254,6 +280,7 @@
       const p = S.seats[seat];
       p.hand = p.hand.filter(c => !chk.combo.cards.includes(c));
       p.played++;
+      S.peek = null; S.swaps = [];
       S.table = chk.combo; S.table.seat = seat; S.lastPlayer = seat; S.passes = 0; S.needs3D = false;
       S.passed = [false, false, false, false];
       S.history.push({ seat, cards: chk.combo.cards.slice(), name: chk.combo.name });
@@ -267,17 +294,61 @@
       const S = this.state;
       if (S.over) return { ok: false, msg: 'The round is over' };
       if (seat !== S.turn) return { ok: false, msg: 'Not your turn' };
+      if (S.pendingTrick !== null) return { ok: false, msg: 'Choose your Chaos trick first (Peek, Swap or Skip)' };
       if (!S.table) return { ok: false, msg: S.needs3D ? 'You must open with 3' + SUITS[0] : 'You have free control — lead any hand' };
       S.passes++; S.passed[seat] = true;
       this.logLine(S.seats[seat].name + ' passed.');
       if (S.passes >= 3) {
         S.turn = S.lastPlayer; S.table = null; S.passes = 0; S.passed = [false, false, false, false];
         this.logLine('All passed — ' + S.seats[S.turn].name + ' has free control.');
-        this.event('clear', S.turn, null);
+        if (this.chaos && S.seats[S.turn].hand.length > 0) {
+          S.pendingTrick = S.turn; S.trickUsed = false; S.peek = null; S.swaps = []; S.trickSeq++;
+          this.logLine('Chaos: ' + S.seats[S.turn].name + ' may Peek, Swap or Skip before leading.');
+          this.event('trickOffer', S.turn, null);
+        } else this.event('clear', S.turn, null);
       } else {
         S.turn = (seat + 1) % 4;
         this.event('pass', seat, null);
       }
+      return { ok: true };
+    }
+    /** Chaos Mode trick resolution for the seat that just won Free Control. */
+    trick(seat, a) {
+      const S = this.state;
+      if (!this.chaos) return { ok: false, msg: 'Chaos Mode is off' };
+      if (S.over) return { ok: false, msg: 'The round is over' };
+      if (S.pendingTrick === null || S.pendingTrick !== seat) return { ok: false, msg: 'No Chaos trick available for you right now' };
+      if (a.type === 'trickSkip') {
+        S.pendingTrick = null;
+        this.event('trickSkip', seat, null);
+        return { ok: true };
+      }
+      const target = Number(a.target);
+      if (!(target >= 0 && target < 4) || target === seat || target !== Math.floor(target)) return { ok: false, msg: 'Pick an opponent' };
+      const me = S.seats[seat], op = S.seats[target];
+      if (!op.hand.length) return { ok: false, msg: op.name + ' has no cards left' };
+      if (a.type === 'trickPeek') {
+        const pool = op.hand.slice();
+        for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+        const cards = pool.slice(0, 3).sort(byValue);
+        S.peek = { by: seat, target, cards, id: S.trickSeq };
+        S.trickUsed = true;
+        S.pendingTrick = null;
+        this.logLine(me.name + ' secretly peeked at ' + op.name + "'s cards.");
+        this.event('trickPeek', seat, null, { target });
+        return { ok: true };
+      }
+      const card = Number(a.card);
+      if (!me.hand.includes(card)) return { ok: false, msg: 'Pick 1 card from your own hand to give away' };
+      const got = op.hand[Math.floor(this.rng() * op.hand.length)];
+      me.hand = me.hand.filter(c => c !== card).concat([got]).sort(byValue);
+      op.hand = op.hand.filter(c => c !== got).concat([card]).sort(byValue);
+      S.swaps = [{ seat, other: target, gave: card, got, id: S.trickSeq }, { seat: target, other: seat, gave: got, got: card, id: S.trickSeq, victim: true }];
+      S.trickUsed = true;
+      S.pendingTrick = null;
+      S.peek = null;
+      this.logLine(me.name + ' swapped a card with ' + op.name + '.');
+      this.event('trickSwap', seat, null, { target });
       return { ok: true };
     }
     finish(winner) {
@@ -294,6 +365,10 @@
     nextRound() { if (!this.state.over) return false; this.deal(); return true; }
     botMove(seat) {
       const S = this.state, me = S.seats[seat];
+      if (S.pendingTrick === seat) {
+        const opps = [1, 2, 3].map(k => ({ seat: (seat + k) % 4, count: S.seats[(seat + k) % 4].hand.length }));
+        return aiTrick(me.hand, opps);
+      }
       const opp = [1, 2, 3].map(k => S.seats[(seat + k) % 4].hand.length);
       const pick = aiChoose(me.hand, S.table, S.needs3D, opp);
       return pick ? { type: 'play', cards: pick } : { type: 'pass' };
@@ -302,7 +377,10 @@
     viewFor(seat) {
       const S = this.state;
       return {
-        me: seat, round: S.round, turn: S.turn, needs3D: S.needs3D, over: S.over, passes: S.passes, passed: S.passed.slice(), lastPlayer: S.lastPlayer,
+        me: seat, chaos: this.chaos, pendingTrick: S.pendingTrick, trickUsed: S.trickUsed, trickSeq: S.trickSeq,
+        peek: S.peek && S.peek.by === seat ? { target: S.peek.target, cards: S.peek.cards.slice(), id: S.peek.id } : null,
+        swap: (S.swaps.find(x => x.seat === seat)) ? Object.assign({}, S.swaps.find(x => x.seat === seat)) : null,
+        round: S.round, turn: S.turn, needs3D: S.needs3D, over: S.over, passes: S.passes, passed: S.passed.slice(), lastPlayer: S.lastPlayer,
         table: S.table ? { type: S.table.type, n: S.table.n, cat: S.table.cat, key: S.table.key, name: S.table.name, short: S.table.short, cards: S.table.cards.slice(), seat: S.table.seat } : null,
         seats: S.seats.map((s, i) => ({ name: s.name, bot: s.bot, connected: s.connected, count: s.hand.length, score: s.score, hand: i === seat ? s.hand.slice() : null })),
         ev: S.ev ? Object.assign({}, S.ev) : null, seq: S.seq, log: S.log.slice(-12),
@@ -312,5 +390,5 @@
   }
 
   return { RANKS, SUITS, SUIT_NAMES, RANK_NAMES, RANK_PLURAL, CAT_NAMES, SEAT_WINDS, THREE_D, TWO_S, rankOf, suitOf, label, parse, parseAll, byValue, bySuit,
-    classify, beats, evaluate, allCombos, legalPlays, aiChoose, penalty, Game, mulberry32 };
+    classify, beats, evaluate, allCombos, legalPlays, aiChoose, aiTrick, penalty, Game, mulberry32 };
 });

@@ -52,6 +52,17 @@
       const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5];
       notes.forEach((f, i) => { const tt = t + i * 0.11 + (i > 4 ? 0.08 : 0); tone('triangle', f, tt, 0.008, 0.2, i === notes.length - 1 ? 0.9 : 0.22); tone('sine', f * 2, tt, 0.008, 0.05, 0.2); });
       for (let i = 0; i < 10; i++) tone('sine', 2000 + Math.random() * 2500, t + 0.6 + i * 0.06, 0.004, 0.04, 0.3); },
+    // Chaos Mode: sneaky shimmer / whisper chime for Secret Peek
+    peek() { if (muted || !ensure()) return; const t = now();
+      burst(t, { type: 'bandpass', f: 900, q: 0.6, vol: 0.16, a: 0.12, dec: 0.3, sweepTo: 3200 });
+      [1568, 2093, 2637, 3136, 2637].forEach((f, i) => { const tt = t + 0.05 + i * 0.07; tone('sine', f, tt, 0.006, 0.09, 0.35); tone('triangle', f * 1.5, tt, 0.004, 0.02, 0.2); }); },
+    // Chaos Mode: comical boing + whoosh-snap for Card Swap
+    swap() { if (muted || !ensure()) return; const t = now();
+      burst(t, { type: 'bandpass', f: 500, q: 0.8, vol: 0.3, a: 0.05, dec: 0.18, sweepTo: 3500 });
+      const o = tone('sine', 180, t + 0.08, 0.01, 0.35, 0.5);
+      o.frequency.exponentialRampToValueAtTime(620, t + 0.2); o.frequency.exponentialRampToValueAtTime(240, t + 0.33); o.frequency.exponentialRampToValueAtTime(520, t + 0.45); o.frequency.exponentialRampToValueAtTime(330, t + 0.58);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 14; lg.gain.value = 40; lfo.connect(lg); lg.connect(o.frequency); lfo.start(t + 0.08); lfo.stop(t + 0.62);
+      burst(t + 0.26, { f: 3000, q: 1.5, vol: 0.5, dec: 0.04 }); },
     lose() { if (muted || !ensure()) return; const t = now(); [392, 349.2, 311.1].forEach((f, i) => tone('triangle', f, t + i * 0.16, 0.01, 0.13, 0.3)); }
   };
   window.CDDAudio = S;

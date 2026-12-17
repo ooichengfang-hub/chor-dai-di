@@ -144,3 +144,67 @@ input:focus{border-color:var(--gold)}
   .me-tag{bottom:6px}
 }
 @media (max-width:560px){.hud{flex-wrap:wrap;row-gap:6px}.score-strip{order:3;width:100%;flex-wrap:nowrap;overflow:hidden}.opp[data-rel="2"]{top:84px}.opp[data-rel="3"],.opp[data-rel="1"]{top:44%}.center{width:86%;top:66%}.controls{flex-wrap:wrap}.preview{flex-basis:100%}.btn-row{width:100%;justify-content:space-between}.btn-row .btn{flex:1}.hud-left #modeLabel{display:none}}
+
+/* ---------- Chaos Mode (搞笑模式) ---------- */
+.mode-box{margin:10px 0 4px;padding:10px 12px;border-radius:14px;background:rgba(0,0,0,.2);border:1px solid rgba(226,184,74,.25)}
+.mode-title{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.mode-seg{display:flex;gap:6px;background:rgba(0,0,0,.28);padding:4px;border-radius:12px}
+.mode-opt{flex:1;border:0;border-radius:9px;padding:9px 8px;font-weight:800;font-size:14px;color:#f2f7f4;background:transparent;transition:background .15s,color .15s}
+.mode-opt small{font-weight:600;opacity:.8}
+.mode-opt.on{background:linear-gradient(#f7f3e8,#d9d1bb);color:#2a2116;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.mode-opt.on[data-chaos="1"]{background:linear-gradient(#ffd2f0,#e36fc4);color:#3d0b2e}
+.mode-opt:disabled{cursor:default;opacity:.85}
+.mode-desc{margin:7px 0 0;font-size:12.5px;color:var(--dim)}
+.mode-desc.chaos{color:#ffd2f0}
+.mode-lock{margin:4px 0 0;font-size:12px;color:#ffe9a8}
+.pill.chaos{color:#ffd2f0;border-color:rgba(227,111,196,.7);background:rgba(90,20,70,.45)}
+.trick-wait{margin-top:4px;font-size:13px;font-weight:800;color:#ffd2f0;background:rgba(90,20,70,.55);border:1px solid rgba(227,111,196,.6);padding:4px 12px;border-radius:999px;animation:pulse 1.4s infinite}
+.chaos-modal{background:rgba(20,5,20,.5)}
+.chaos-modal.swapping{background:rgba(20,5,20,.12);align-items:flex-start;padding-top:52px;pointer-events:none}
+.chaos-modal.swapping .trick-card{pointer-events:auto;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+#hand .card.swap-pick{transform:translateY(-18px);filter:drop-shadow(0 0 7px #ff6ad0) drop-shadow(0 0 2px #ff6ad0)}
+.mode-opt:not(.on){opacity:.8}
+.trick-card{width:min(520px,96vw);text-align:center;border-color:#c2449a;background:linear-gradient(#fff4fb,#f6e3f0)}
+.trick-card h2{color:#7a1f5c}
+.trick-sub{margin:-4px 0 12px;font-size:13.5px;color:#6b4a5f}
+.trick-step{display:flex;flex-direction:column;gap:9px}
+.trick-opt{display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;border:2px solid #e3a8cf;border-radius:14px;padding:10px 14px;background:#fff;color:#3d0b2e;box-shadow:0 3px 0 #d38cbc;transition:transform .08s}
+.trick-opt:active{transform:translateY(2px)}
+.trick-opt .emo{grid-row:1/3;font-size:30px;text-align:center}
+.trick-opt b{font-size:16px}.trick-opt small{color:#7a5570;font-size:12.5px}
+.trick-opt.skip{border-style:dashed}
+.trick-q{margin:4px 0;font-weight:700;color:#5a2a48;font-size:14px}
+.trick-targets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ttarget{border:2px solid #e3a8cf;border-radius:12px;background:#fff;padding:10px 6px;color:#3d0b2e;font-weight:800;display:flex;flex-direction:column;gap:2px;align-items:center}
+.ttarget small{font-weight:600;color:#7a5570}
+.ttarget.on{border-color:#c2449a;background:#ffe1f3;box-shadow:0 0 0 3px rgba(194,68,154,.25)}
+.ttarget:disabled{opacity:.45;cursor:not-allowed}
+.swap-pick{margin-top:6px}
+#swapGiveLbl b{color:#c2449a}
+.trick-card.swapping{background:rgba(255,244,251,.92)}
+.peek-tray{position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:120;background:linear-gradient(#fff4fb,#f3dcee);color:#3d0b2e;border:3px solid #c2449a;border-radius:16px;padding:10px 14px;box-shadow:0 14px 40px rgba(0,0,0,.55);min-width:260px;animation:popIn .3s ease-out}
+@keyframes popIn{from{transform:translateX(-50%) scale(.6);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
+.peek-head{font-weight:800;font-size:15px;margin-bottom:8px;text-align:center}
+.peek-cards{display:flex;justify-content:center;gap:8px}
+.peek-cards .pk{width:64px;height:90px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35));animation:flipIn .45s ease-out both}
+.peek-cards .pk:nth-child(2){animation-delay:.12s}.peek-cards .pk:nth-child(3){animation-delay:.24s}
+.peek-cards svg{width:100%;height:100%;display:block}
+@keyframes flipIn{from{transform:rotateY(90deg) scale(.7);opacity:0}to{transform:none;opacity:1}}
+.peek-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px;font-size:12px;color:#7a5570}
+.swap-note{position:fixed;right:18px;top:18%;z-index:120;background:linear-gradient(#fffaf0,#f3e7c8);color:#2a2116;border:3px solid var(--gold2);border-radius:16px;padding:10px 14px;box-shadow:0 14px 40px rgba(0,0,0,.55);text-align:center;animation:slideIn .35s ease-out}
+@keyframes slideIn{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
+.swap-head{font-weight:800;font-size:14px;margin-bottom:6px}
+.swap-cards{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px}
+.swap-side{display:flex;flex-direction:column;align-items:center;gap:3px}
+.swap-side .lbl{font-size:11px;color:#7a6a4a;font-weight:700;text-transform:uppercase}
+.scard{width:58px;height:81px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.3))}
+.scard svg{width:100%;height:100%;display:block}
+.scard.got{animation:boing .6s ease-out}
+@keyframes boing{0%{transform:scale(.3) rotate(-20deg)}60%{transform:scale(1.15) rotate(6deg)}100%{transform:none}}
+.swap-arrow{font-size:24px;color:#8a6512}
+.card.swapped-in{animation:swapIn .7s ease-out}
+@keyframes swapIn{0%{transform:translateY(-30px) rotate(12deg) scale(1.2);filter:drop-shadow(0 0 12px #ff8ad8)}100%{transform:none}}
+.opp.sneaky .plate,.me-tag.sneaky .plate{animation:sneak 1.2s ease-in-out 2}
+@keyframes sneak{50%{box-shadow:0 0 0 3px rgba(255,138,216,.6),0 0 22px rgba(255,138,216,.8)}}
+@media (max-height:520px){.peek-tray{top:8%}.peek-cards .pk{width:50px;height:70px}.swap-note{top:10%}.trick-card{padding:12px 14px}.trick-opt{padding:6px 12px}}
+@media (max-width:560px){.swap-note{right:8px;left:8px}.trick-targets{gap:6px}}
