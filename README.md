@@ -41,6 +41,16 @@ In Chaos Mode, when **all 3 other players pass after your play** and you earn Fr
 
 Bots use the tricks too: they spy on a player who is close to going out, or dump a weak low card on the opponent with the fewest cards. Each trick has its own sound (a sneaky chime for Peek, a comic boing for Swap). Classic Mode is unchanged.
 
+## 💬 Chat Room with Voice Messages
+- A **💬 Chat** button sits in the game HUD, with a floating **💬 Chat** button in the lobby. Chat works in the online lobby, during play and across rounds, and also locally in Solo mode so you can try it out.
+- The drawer slides in from the right on desktop and in mobile landscape. In mobile portrait it opens as a bottom sheet.
+- **Text:** type a message and press Enter or Send (up to 300 characters). User text is always rendered as plain text, so HTML or scripts can't run. A row of one-tap phrases sits above the input: 快点!, 大D!, 哈哈哈, 被炒了!, Nice!, 😂, 👍, 😭.
+- Each message shows the sender's name (colour-coded by seat, "You" for your own) and the local time. The room keeps the last 80 messages.
+- **Unread messages:** when the drawer is closed, new messages show a red unread count on the Chat button and a short preview pill, such as "💬 Mei: 哈哈哈" or "🎤 Mei sent a voice message (3s)". Tap the pill to open the chat.
+- **🎤 Voice:** tap the mic to start recording. A red dot and a timer (0:03 / 0:15) appear, with Send and Cancel buttons. Recording stops and sends automatically at 15 seconds. The recorder picks the best supported format (Opus/WebM, then MP4/AAC) at 24 kbps, and messages over 512 KB (base64) are rejected. If the microphone is missing, unsupported or blocked, a friendly message appears instead.
+- **Playback:** each voice message is a bubble with ▶/⏸, a progress bar and its length. Playback uses a Blob URL. **Auto-play voice** is off by default.
+- **Online:** messages go as chat packets with id, sender, seat, kind (text or voice), text or audio, format, duration and timestamp. The host checks each message, sets the sender's real name and seat, keeps the room history and sends it to everyone. A guest who joins later receives the recent history: all text plus the last 10 voice messages.
+
 ## Online play
 - Click **Host a Room** to get a 4-character code and an invite link (`?room=CODE`). Friends open the link, or type the code, and press **Join**. The host presses **Start Game**, and bots fill any empty seats.
 - The game is **host-authoritative**: the host's browser holds the real game state and sends each player a sanitised view. You only receive your own cards, plus the number of cards everyone else holds.
@@ -48,6 +58,6 @@ Bots use the tricks too: they spy on a player who is close to going out, or dump
 - If a guest leaves mid-game, a bot takes over their seat. Very strict corporate or mobile networks can block peer-to-peer connections; switching to Wi-Fi or a hotspot usually fixes this.
 
 ## Files
-`index.html` · `style.css` · `engine.js` (rules, AI, scoring, game state; also runs under Node) · `cards.js` (SVG cards) · `audio.js` (Web Audio) · `app.js` (UI, game loop, networking) · `vendor/peerjs.min.js`
+`index.html` · `style.css` · `engine.js` (rules, AI, scoring, game state; also runs under Node) · `cards.js` (SVG cards) · `audio.js` (Web Audio) · `app.js` (UI, game loop, networking) · `chat.js` (chat room & voice messages) · `vendor/peerjs.min.js`
 
 Run it locally with `python3 -m http.server` and open http://localhost:8000/.

@@ -63,6 +63,7 @@
       o.frequency.exponentialRampToValueAtTime(620, t + 0.2); o.frequency.exponentialRampToValueAtTime(240, t + 0.33); o.frequency.exponentialRampToValueAtTime(520, t + 0.45); o.frequency.exponentialRampToValueAtTime(330, t + 0.58);
       const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 14; lg.gain.value = 40; lfo.connect(lg); lg.connect(o.frequency); lfo.start(t + 0.08); lfo.stop(t + 0.62);
       burst(t + 0.26, { f: 3000, q: 1.5, vol: 0.5, dec: 0.04 }); },
+    chat() { if (muted || !ensure()) return; const t = now(); tone('sine', 1174.7, t, 0.004, 0.08, 0.12); tone('sine', 1568, t + 0.08, 0.004, 0.07, 0.18); },
     lose() { if (muted || !ensure()) return; const t = now(); [392, 349.2, 311.1].forEach((f, i) => tone('triangle', f, t + i * 0.16, 0.01, 0.13, 0.3)); }
   };
   window.CDDAudio = S;

@@ -469,15 +469,15 @@
     conn.on('data', msg => {
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'hello') {
-        if (conn._seat) { sendTo(conn, { t: 'welcome', welcomed: true, seat: conn._seat, code: APP.code }); return; }
+        if (conn._seat) { sendTo(conn, { t: 'welcome', welcomed: true, seat: conn._seat, code: APP.code, chaos: !!APP.lobbyChaos, chat: chatHistoryForWelcome() }); return; }
         if (APP.started) { sendTo(conn, { t: 'reject', reason: 'This game has already started.' }); setTimeout(() => conn.close(), 300); return; }
         const seat = [1, 2, 3].find(i => !APP.lobby[i]);
         if (!seat) { sendTo(conn, { t: 'reject', reason: 'This room is full (4 players).' }); setTimeout(() => conn.close(), 300); return; }
         const name = String(msg.name || 'Guest').replace(/[\u0000-\u001f]/g, '').slice(0, 14) || 'Guest';
         APP.lobby[seat] = { name, human: true }; APP.conns[seat] = conn; conn._seat = seat;
-        sendTo(conn, { t: 'welcome', welcomed: true, seat, code: APP.code, chaos: !!APP.lobbyChaos });
+        sendTo(conn, { t: 'welcome', welcomed: true, seat, code: APP.code, chaos: !!APP.lobbyChaos, chat: chatHistoryForWelcome() });
         broadcastLobby();
-      } else if (msg.t === 'act' && APP.started && conn._seat && APP.conns[conn._seat] === conn) {
+      } else if (msg.t === 'chat' && conn._seat && APP.conns[conn._seat] === conn) { hostChat(conn._seat, msg.msg); return; } else if (msg.t === 'act' && APP.started && conn._seat && APP.conns[conn._seat] === conn) {
         const a = msg.act || {};
         if (a.type === 'trickSkip' || a.type === 'trickPeek' || a.type === 'trickSwap') hostAct(conn._seat, { type: a.type, target: Number(a.target), card: Number(a.card) });
         else hostAct(conn._seat, { type: a.type === 'play' ? 'play' : 'pass', cards: Array.isArray(a.cards) ? a.cards.map(Number).slice(0, 5) : [] });
@@ -552,12 +552,13 @@
   }
   function onHostMsg(msg) {
     if (!msg || typeof msg !== 'object') return;
-    if (msg.t === 'welcome') { if (!APP.welcomed) { APP.lobbyChaos = !!msg.chaos; APP.welcomed = true; APP.mySeat = msg.seat; clearTimeout(APP.joinTimer); clearInterval(APP.helloTimer); setStatus('titleStatus', ''); showLobby(); } }
+    if (msg.t === 'welcome') { if (!APP.welcomed) { if (window.CDDChat && Array.isArray(msg.chat)) window.CDDChat.setHistory(msg.chat); APP.lobbyChaos = !!msg.chaos; APP.welcomed = true; APP.mySeat = msg.seat; clearTimeout(APP.joinTimer); clearInterval(APP.helloTimer); setStatus('titleStatus', ''); showLobby(); } }
     else if (msg.t === 'lobby') { APP.lobbyChaos = !!msg.chaos; renderLobby(msg.seats, APP.mySeat); renderModeBox(); }
     else if (msg.t === 'reject') { leaveNet(); showScreen('screen-title'); setStatus('titleStatus', msg.reason || 'Could not join.', true); }
     else if (msg.t === 'start') { APP.started = true; APP.lastSeq = -1; APP.lastRound = -1; APP.shownResult = -1; $('hand').dataset.sig = ''; showScreen('screen-game'); }
     else if (msg.t === 'state') { if (!APP.started) APP.started = true; if ($('screen-game').classList.contains('hidden')) showScreen('screen-game'); render(msg.v); }
     else if (msg.t === 'err') { AU.error(); flashPreview('✗ ' + prettyName(msg.msg), 'bad'); }
+    else if (msg.t === 'chat' && window.CDDChat) window.CDDChat.receive(msg.msg);
   }
   function onHostLost() {
     if (APP.mode !== 'guest') return;
@@ -575,11 +576,53 @@
     APP.mode = null;
   }
   function leaveTable() {
-    leaveNet(); APP.view = null;
+    leaveNet(); APP.view = null; APP.chatLog = [];
+    if (window.CDDChat) window.CDDChat.reset();
     $('resultModal').classList.add('hidden');
     if (Q.get('room')) history.replaceState(null, '', location.pathname);
     showScreen('screen-title');
   }
+
+  // ---------- chat room (text + voice) ----------
+  function chatHistoryForWelcome() {
+    const log = APP.chatLog || [];
+    const voiceIds = new Set(log.filter(m => m.kind === 'voice').slice(-10).map(m => m.id));
+    return log.filter(m => m.kind === 'text' || voiceIds.has(m.id)).map(m => { const c = Object.assign({}, m); delete c.mine; return c; });
+  }
+  function hostChat(seat, raw) {
+    const CH = window.CDDChat; if (!CH) return;
+    const m = CH.sanitize(raw); if (!m) return;
+    m.seat = seat;
+    const nm = APP.started && APP.game ? APP.game.state.seats[seat].name : (APP.lobby && APP.lobby[seat] ? APP.lobby[seat].name : m.from);
+    m.from = String(nm).replace(/ \(AI\)$/, '');
+    m.ts = Date.now();
+    if ((APP.chatLog || []).some(x => x.id === m.id)) return; // duplicate (e.g. resent)
+    storeChat(m);
+    for (let i = 1; i < 4; i++) sendTo(APP.conns[i], { t: 'chat', msg: m });
+    CH.receive(m);
+  }
+  function storeChat(m) { APP.chatLog = APP.chatLog || []; APP.chatLog.push(m); while (APP.chatLog.length > 80) APP.chatLog.shift(); }
+  function initChat() {
+    const CH = window.CDDChat; if (!CH) return;
+    CH.init({
+      mode: () => APP.mode || 'solo',
+      online: () => APP.mode === 'host' || APP.mode === 'guest',
+      me: () => {
+        const seat = APP.mode === 'guest' ? (APP.mySeat || 1) : 0;
+        let name = myName();
+        if (APP.started && APP.view && APP.view.seats[seat]) name = APP.view.seats[seat].name;
+        else if (APP.mode === 'host' && APP.lobby && APP.lobby[0]) name = APP.lobby[0].name;
+        return { seat, name };
+      },
+      tag: () => APP.mode === 'guest' ? 'g' + (APP.mySeat || 1) : APP.mode === 'host' ? 'h' : 's',
+      sendToHost: msg => sendTo(APP.hostConn, msg),
+      hostCanonical: (m, seat) => { m.seat = seat; m.ts = Date.now(); storeChat(m); return m; },
+      broadcast: m => { for (let i = 1; i < 4; i++) sendTo(APP.conns[i], { t: 'chat', msg: m }); },
+      sound: k => { if (k === 'tick') AU.tick(); else if (AU.chat) AU.chat(); },
+      unlock: () => AU.unlock()
+    });
+  }
+  APP.initChat = initChat;
 
   // ---------- wire up ----------
   function init() {
