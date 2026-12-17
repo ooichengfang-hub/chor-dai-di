@@ -48,8 +48,14 @@ Bots use the tricks too: they spy on a player who is close to going out, or dump
 - Each message shows the sender's name (colour-coded by seat, "You" for your own) and the local time. The room keeps the last 80 messages.
 - **Unread messages:** when the drawer is closed, new messages show a red unread count on the Chat button and a short preview pill, such as "💬 Mei: 哈哈哈" or "🎤 Mei sent a voice message (3s)". Tap the pill to open the chat.
 - **🎤 Voice:** tap the mic to start recording. A red dot and a timer (0:03 / 0:15) appear, with Send and Cancel buttons. Recording stops and sends automatically at 15 seconds. The recorder picks the best supported format (Opus/WebM, then MP4/AAC) at 24 kbps, and messages over 512 KB (base64) are rejected. If the microphone is missing, unsupported or blocked, a friendly message appears instead.
-- **Playback:** each voice message is a bubble with ▶/⏸, a progress bar and its length. Playback uses a Blob URL. **Auto-play voice** is off by default.
+- **Playback:** each voice message is a bubble with ▶/⏸, a progress bar and its length. Playback uses a Blob URL. **Auto-play voice** is **on by default**: incoming voice messages from other players play automatically, even while the chat drawer is closed. Your own clips never play back at you. Clips play **one after another** (a second clip waits until the first finishes). You can switch auto-play off, and your choice is remembered. Browsers only allow automatic sound after you have tapped somewhere in the app; if a clip is blocked before that, a **🔊 Tap to play incoming voice** button appears and plays it when tapped.
 - **Online:** messages go as chat packets with id, sender, seat, kind (text or voice), text or audio, format, duration and timestamp. The host checks each message, sets the sender's real name and seat, keeps the room history and sends it to everyone. A guest who joins later receives the recent history: all text plus the last 10 voice messages.
+
+## 🎙️ Live Voice (Discord-style)
+- In an **online room**, press **🎙️ Voice** in the game HUD, **🎙️ Live Voice** in the lobby, or the 🎙️ button in the Chat header, then **Join Live Voice**. Your microphone stays on and everyone in the channel hears each other instantly, like Discord. Up to 4 players connect directly to each other (full mesh over PeerJS media calls); the host keeps the list of who is in Live Voice and shares it with the room.
+- While joined, a small **Live Voice bar** shows the members, a **🎙️ Mute / 🔇 Unmute** toggle and **📞 Leave**. Muted players show 🔇 to everyone. Whoever is speaking gets a green pulsing glow on their pill and on their seat plate at the table.
+- Text chat and voice messages still work while you are in Live Voice. Leaving Live Voice, leaving the room or disconnecting stops the microphone completely.
+- In Solo mode, Live Voice explains that it is for online rooms; use 🎤 in Chat to try voice clips solo.
 
 ## Online play
 - Click **Host a Room** to get a 4-character code and an invite link (`?room=CODE`). Friends open the link, or type the code, and press **Join**. The host presses **Start Game**, and bots fill any empty seats.
@@ -58,6 +64,6 @@ Bots use the tricks too: they spy on a player who is close to going out, or dump
 - If a guest leaves mid-game, a bot takes over their seat. Very strict corporate or mobile networks can block peer-to-peer connections; switching to Wi-Fi or a hotspot usually fixes this.
 
 ## Files
-`index.html` · `style.css` · `engine.js` (rules, AI, scoring, game state; also runs under Node) · `cards.js` (SVG cards) · `audio.js` (Web Audio) · `app.js` (UI, game loop, networking) · `chat.js` (chat room & voice messages) · `vendor/peerjs.min.js`
+`index.html` · `style.css` · `engine.js` (rules, AI, scoring, game state; also runs under Node) · `cards.js` (SVG cards) · `audio.js` (Web Audio) · `app.js` (UI, game loop, networking) · `chat.js` (chat room & voice messages) · `voice.js` (Live Voice channel) · `vendor/peerjs.min.js`
 
 Run it locally with `python3 -m http.server` and open http://localhost:8000/.

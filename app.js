@@ -82,6 +82,7 @@
       backs += '</div>';
       el.innerHTML = r === 2 ? plate + backs : backs + plate;
     }
+    if (window.CDDVoice && window.CDDVoice.paintSeats) window.CDDVoice.paintSeats();
     // pile
     const pile = $('pile');
     if (v.table) {
@@ -455,6 +456,7 @@
     try { peer = APP.peer = makePeer(PEER_PREFIX + APP.code); } catch (e) { setStatus('titleStatus', e.message, true); APP.mode = null; return; }
     peer.on('open', () => { if (peer !== APP.peer) return; setStatus('titleStatus', ''); showLobby(); });
     peer.on('connection', conn => { if (peer === APP.peer) onGuestConn(conn); });
+    if (window.CDDVoice) window.CDDVoice.attachPeer(peer);
     peer.on('error', err => {
       if (peer !== APP.peer) return;
       if (err.type === 'unavailable-id' && tries < 4) { hostRoom(tries + 1); return; }
@@ -469,15 +471,16 @@
     conn.on('data', msg => {
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'hello') {
-        if (conn._seat) { sendTo(conn, { t: 'welcome', welcomed: true, seat: conn._seat, code: APP.code, chaos: !!APP.lobbyChaos, chat: chatHistoryForWelcome() }); return; }
+        if (conn._seat) { sendTo(conn, { t: 'welcome', welcomed: true, seat: conn._seat, code: APP.code, chaos: !!APP.lobbyChaos, chat: chatHistoryForWelcome(), voice: voiceRosterForWelcome() }); return; }
         if (APP.started) { sendTo(conn, { t: 'reject', reason: 'This game has already started.' }); setTimeout(() => conn.close(), 300); return; }
         const seat = [1, 2, 3].find(i => !APP.lobby[i]);
         if (!seat) { sendTo(conn, { t: 'reject', reason: 'This room is full (4 players).' }); setTimeout(() => conn.close(), 300); return; }
         const name = String(msg.name || 'Guest').replace(/[\u0000-\u001f]/g, '').slice(0, 14) || 'Guest';
         APP.lobby[seat] = { name, human: true }; APP.conns[seat] = conn; conn._seat = seat;
-        sendTo(conn, { t: 'welcome', welcomed: true, seat, code: APP.code, chaos: !!APP.lobbyChaos, chat: chatHistoryForWelcome() });
+        sendTo(conn, { t: 'welcome', welcomed: true, seat, code: APP.code, chaos: !!APP.lobbyChaos, chat: chatHistoryForWelcome(), voice: voiceRosterForWelcome() });
         broadcastLobby();
-      } else if (msg.t === 'chat' && conn._seat && APP.conns[conn._seat] === conn) { hostChat(conn._seat, msg.msg); return; } else if (msg.t === 'act' && APP.started && conn._seat && APP.conns[conn._seat] === conn) {
+      } else if (msg.t === 'chat' && conn._seat && APP.conns[conn._seat] === conn) { hostChat(conn._seat, msg.msg); return; }
+      else if ((msg.t === 'voiceJoin' || msg.t === 'voiceLeave' || msg.t === 'voiceMute') && conn._seat && APP.conns[conn._seat] === conn) { if (window.CDDVoice) window.CDDVoice.hostHandle(conn._seat, msg, conn); return; } else if (msg.t === 'act' && APP.started && conn._seat && APP.conns[conn._seat] === conn) {
         const a = msg.act || {};
         if (a.type === 'trickSkip' || a.type === 'trickPeek' || a.type === 'trickSwap') hostAct(conn._seat, { type: a.type, target: Number(a.target), card: Number(a.card) });
         else hostAct(conn._seat, { type: a.type === 'play' ? 'play' : 'pass', cards: Array.isArray(a.cards) ? a.cards.map(Number).slice(0, 5) : [] });
@@ -490,6 +493,7 @@
   function onGuestLeft(conn) {
     const seat = conn._seat; if (!seat || APP.conns[seat] !== conn) return;
     APP.conns[seat] = null;
+    if (window.CDDVoice) window.CDDVoice.hostGuestGone(seat);
     if (!APP.started) { APP.lobby[seat] = null; broadcastLobby(); return; }
     const s = APP.game && APP.game.state.seats[seat];
     if (s) { s.bot = true; s.connected = false; toast(esc(s.name) + ' left — a bot takes over'); afterChange(); }
@@ -533,6 +537,7 @@
     setStatus('titleStatus', 'Connecting to room ' + code + '…');
     let peer;
     try { peer = APP.peer = makePeer(); } catch (e) { setStatus('titleStatus', e.message, true); APP.mode = null; return; }
+    if (window.CDDVoice) window.CDDVoice.attachPeer(peer);
     APP.joinTimer = setTimeout(() => { if (APP.mode === 'guest' && !APP.welcomed && peer === APP.peer) { leaveNet(); showScreen('screen-title'); setStatus('titleStatus', 'Room not found or not responding. Check the code and try again.', true); } }, 20000);
     peer.on('open', () => {
       if (peer !== APP.peer) return;
@@ -559,6 +564,8 @@
     else if (msg.t === 'state') { if (!APP.started) APP.started = true; if ($('screen-game').classList.contains('hidden')) showScreen('screen-game'); render(msg.v); }
     else if (msg.t === 'err') { AU.error(); flashPreview('✗ ' + prettyName(msg.msg), 'bad'); }
     else if (msg.t === 'chat' && window.CDDChat) window.CDDChat.receive(msg.msg);
+    else if (msg.t === 'voiceRoster' && window.CDDVoice) window.CDDVoice.onRoster(msg.peers);
+    if (msg.t === 'welcome' && window.CDDVoice && Array.isArray(msg.voice)) window.CDDVoice.onRoster(msg.voice);
   }
   function onHostLost() {
     if (APP.mode !== 'guest') return;
@@ -568,6 +575,7 @@
   }
   function leaveNet() {
     clearTimeout(APP.botTimer); clearTimeout(APP.joinTimer); clearInterval(APP.helloTimer); clearTimeout(APP.resultTimer);
+    if (window.CDDVoice) window.CDDVoice.onLeave();
     const peer = APP.peer, conns = APP.conns || [], hc = APP.hostConn;
     APP.peer = null; APP.hostConn = null; APP.conns = []; APP.lobby = null; APP.started = false; APP.welcomed = false; APP.game = null;
     try { if (hc) hc.close(); } catch (e) {}
@@ -584,6 +592,26 @@
   }
 
   // ---------- chat room (text + voice) ----------
+  function voiceRosterForWelcome() { return window.CDDVoice ? window.CDDVoice.hostRosterForWelcome() : []; }
+  function seatNameFor(seat) {
+    const nm = APP.started && APP.game ? APP.game.state.seats[seat].name : (APP.lobby && APP.lobby[seat] ? APP.lobby[seat].name : 'Player');
+    return String(nm || 'Player').replace(/ \(AI\)$/, '');
+  }
+  function initVoice() {
+    const LV = window.CDDVoice; if (!LV) return;
+    LV.init({
+      mode: () => APP.mode, peer: () => APP.peer,
+      seat: () => APP.mode === 'guest' ? (APP.mySeat || 1) : 0,
+      name: () => seatNameFor(APP.mode === 'guest' ? (APP.mySeat || 1) : 0),
+      seatName: seatNameFor,
+      sendToHost: msg => sendTo(APP.hostConn, msg),
+      broadcast: msg => { for (let i = 1; i < 4; i++) sendTo(APP.conns[i], msg); },
+      toast: (html, ms) => toast(esc(html), ms),
+      unlock: () => AU.unlock()
+    });
+  }
+  APP.initVoice = initVoice;
+
   function chatHistoryForWelcome() {
     const log = APP.chatLog || [];
     const voiceIds = new Set(log.filter(m => m.kind === 'voice').slice(-10).map(m => m.id));

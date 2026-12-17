@@ -7,10 +7,13 @@
   const QUICK = ['快点!', '大D!', '哈哈哈', '被炒了!', 'Nice!', '😂', '👍', '😭'];
   const SEAT_COLORS = ['#f2c14e', '#6fc3ff', '#ff8fa3', '#8fe3b0'];
   const C = window.CDDChat = {
-    msgs: [], open: false, unread: 0, autoplay: false, rec: null, recStream: null, recChunks: [], recStart: 0, recTimer: null, recCancelled: false,
+    msgs: [], open: false, unread: 0, autoplay: true, rec: null, recStream: null, recChunks: [], recStart: 0, recTimer: null, recCancelled: false,
     playing: null, api: null, seq: 0, queue: [], pillTimer: null, urls: {}, err: ''
   };
-  try { C.autoplay = localStorage.getItem('cdd-chat-autoplay') === '1'; } catch (e) {}
+  C.blocked = false; C.playLog = []; C.unlocked = false; C.player = null;
+  try { const v = localStorage.getItem('cdd-chat-autoplay'); C.autoplay = v === null ? true : v === '1'; } catch (e) {}
+  // 50 ms silent WAV used to unlock the audio element inside a user gesture (iOS Safari / autoplay policies)
+  const SILENT = 'data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
   const fmt = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const hhmm = ts => { const d = new Date(ts || Date.now()); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -39,6 +42,7 @@
     root.innerHTML =
       '<button id="chatFabLobby" class="chat-fab hidden" type="button" title="Chat">💬 Chat<span class="chat-badge hidden">0</span></button>' +
       '<button id="chatPill" class="chat-pill hidden" type="button"></button>' +
+      '<button id="voiceTapBanner" class="voice-tap hidden" type="button">🔊 Tap to play incoming voice</button>' +
       '<aside id="chatDrawer" class="chat-drawer" aria-label="Chat room" aria-hidden="true">' +
         '<div class="chat-head"><span class="chat-title">💬 Chat Room</span><label class="chat-auto" title="Play incoming voice messages automatically"><input type="checkbox" id="chatAuto"> Auto-play voice</label><button id="chatClose" class="chat-x" type="button" aria-label="Close chat">✕</button></div>' +
         '<div id="chatList" class="chat-list" aria-live="polite"></div>' +
@@ -53,10 +57,12 @@
     const q = $('chatQuick');
     for (const t of QUICK) { const b = document.createElement('button'); b.type = 'button'; b.className = 'quick-btn'; b.textContent = t; b.onclick = () => sendText(t); q.appendChild(b); }
     $('chatAuto').checked = C.autoplay;
-    $('chatAuto').onchange = e => { C.autoplay = e.target.checked; try { localStorage.setItem('cdd-chat-autoplay', C.autoplay ? '1' : '0'); } catch (x) {} };
+    $('chatAuto').onchange = e => { C.autoplay = e.target.checked; if (!C.autoplay) { C.queue = []; hideTapBanner(); } else playQueue(); try { localStorage.setItem('cdd-chat-autoplay', C.autoplay ? '1' : '0'); } catch (x) {} };
     $('chatClose').onclick = () => setOpen(false);
     $('chatFabLobby').onclick = () => setOpen(!C.open);
     $('chatPill').onclick = () => setOpen(true);
+    $('voiceTapBanner').onclick = onTapBanner;
+    for (const ev of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(ev, unlockPlayback, { capture: true, passive: true });
     $('chatSend').onclick = () => { sendText($('chatInput').value); };
     $('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendText($('chatInput').value); } e.stopPropagation(); });
     $('chatMic').onclick = startRec;
@@ -157,7 +163,7 @@
     while (C.msgs.length > MAX_HISTORY) { const old = C.msgs.shift(); dropUrl(old.id); }
     renderList();
   };
-  C.reset = function () { stopAllAudio(); for (const id of Object.keys(C.urls)) dropUrl(id); C.msgs = []; C.unread = 0; C.queue = []; updateBadges(); renderList(); setOpen(false); $('chatPill').classList.add('hidden'); };
+  C.reset = function () { stopAllAudio(); C.blocked = false; hideTapBanner(); for (const id of Object.keys(C.urls)) dropUrl(id); C.msgs = []; C.unread = 0; C.queue = []; updateBadges(); renderList(); setOpen(false); $('chatPill').classList.add('hidden'); };
 
   // ---------- sending ----------
   function newId() { C.seq++; return (C.api ? C.api.tag() : 'l') + '-' + Date.now().toString(36) + '-' + C.seq; }
@@ -257,24 +263,68 @@
     const f = row.querySelector('.voice-fill'); if (f && prog !== undefined) f.style.width = Math.round(Math.max(0, Math.min(1, prog)) * 100) + '%';
     row.querySelector('.chat-bubble').classList.toggle('is-playing', playing);
   }
+  function player() { // one reused <audio> element; unlocked on the first user gesture so later auto-play is allowed
+    if (!C.player) {
+      const a = document.createElement('audio'); a.id = 'chatVoicePlayer'; a.setAttribute('playsinline', ''); a.preload = 'auto'; a.style.display = 'none';
+      document.body.appendChild(a); C.player = a;
+      a.onended = () => { const p = C.playing; if (!p) return; setBtn(p.id, false, 0); C.playing = null; C.playLog.push({ id: p.id, ev: 'end', t: Date.now(), auto: p.auto }); playQueue(); };
+      a.onerror = () => { const p = C.playing; if (!p) return; setBtn(p.id, false, 0); C.playing = null; if (!p.auto) showErr('Could not play this voice message.'); playQueue(); };
+      a.ontimeupdate = () => { const p = C.playing; if (!p) return; const m = C.msgs.find(x => x.id === p.id) || {}; const total = (isFinite(a.duration) && a.duration > 0 ? a.duration : m.dur) || 1; setBtn(p.id, true, a.currentTime / total); };
+    }
+    return C.player;
+  }
+  function unlockPlayback() {
+    const a = player();
+    if (C.unlocked || C.playing) return;
+    try {
+      a.src = SILENT; a.muted = false;
+      const pr = a.play();
+      if (pr && pr.then) pr.then(() => { C.unlocked = true; if (!C.playing) { try { a.pause(); } catch (e) {} } if (C.blocked) { C.blocked = false; hideTapBanner(); playQueue(); } }, () => {});
+      else C.unlocked = true;
+    } catch (e) {}
+  }
+  C.unlockPlayback = unlockPlayback;
+  function showTapBanner() { const b = $('voiceTapBanner'); if (b) b.classList.remove('hidden'); }
+  function hideTapBanner() { const b = $('voiceTapBanner'); if (b) b.classList.add('hidden'); }
   function play(id, auto) {
     const m = C.msgs.find(x => x.id === id); if (!m || m.kind !== 'voice') return Promise.resolve(false);
     if (C.playing && C.playing.id === id) { // pause
-      C.playing.audio.pause(); setBtn(id, false); C.playing = null; return Promise.resolve(false);
+      try { C.playing.audio.pause(); } catch (e) {}
+      setBtn(id, false); C.playing = null; playQueue(); return Promise.resolve(false);
     }
     stopAllAudio();
     let url; try { url = urlFor(m); } catch (e) { showErr('Could not decode this voice message.'); return Promise.resolve(false); }
-    const a = new Audio(url); a.preload = 'auto';
-    C.playing = { id, audio: a };
-    const total = () => (isFinite(a.duration) && a.duration > 0 ? a.duration : m.dur) || 1;
-    a.ontimeupdate = () => { if (C.playing && C.playing.id === id) setBtn(id, true, a.currentTime / total()); };
-    a.onended = () => { setBtn(id, false, 0); if (C.playing && C.playing.id === id) C.playing = null; playQueue(); };
-    a.onerror = () => { setBtn(id, false, 0); if (C.playing && C.playing.id === id) C.playing = null; if (!auto) showErr('Could not play this voice message.'); playQueue(); };
+    const a = player();
+    C.playing = { id, audio: a, auto: !!auto };
+    try { a.src = url; a.currentTime = 0; } catch (e) {}
     C.lastPlay = { id, ok: null };
-    return a.play().then(() => { setBtn(id, true, 0); C.lastPlay.ok = true; return true; }, err => { C.lastPlay.ok = false; C.lastPlay.err = err && err.name; setBtn(id, false, 0); if (C.playing && C.playing.id === id) C.playing = null; if (!auto) showErr('Playback was blocked by the browser — tap ▶ again.'); return false; });
+    let pr;
+    try { pr = a.play(); } catch (e) { pr = Promise.reject(e); }
+    if (!pr || !pr.then) pr = Promise.resolve();
+    return pr.then(() => { if (C.playing && C.playing.id === id) { setBtn(id, true, 0); C.playLog.push({ id, ev: 'start', t: Date.now(), auto: !!auto }); } C.lastPlay.ok = true; C.unlocked = true; return true; }, err => {
+      C.lastPlay.ok = false; C.lastPlay.err = err && err.name; setBtn(id, false, 0);
+      if (C.playing && C.playing.id === id) C.playing = null;
+      if (auto && err && (err.name === 'NotAllowedError')) { // blocked by autoplay policy: keep it queued and ask for one tap
+        if (C.msgs.some(x => x.id === id) && !C.queue.includes(id)) C.queue.unshift(id);
+        C.blocked = true; showTapBanner();
+      } else {
+        if (!auto) showErr('Playback was blocked by the browser — tap ▶ again.');
+        setTimeout(playQueue, 0);
+      }
+      return false;
+    });
   }
-  function togglePlay(id) { if (C.api && C.api.unlock) C.api.unlock(); play(id, false); }
-  function playQueue() { if (C.playing || !C.queue.length) return; const id = C.queue.shift(); if (C.msgs.some(x => x.id === id)) play(id, true); }
+  function onTapBanner() {
+    hideTapBanner(); C.blocked = false;
+    if (C.api && C.api.unlock) C.api.unlock();
+    playQueue();
+  }
+  function togglePlay(id) { if (C.api && C.api.unlock) C.api.unlock(); hideTapBanner(); C.blocked = false; play(id, false); }
+  // Sequential queue: the next incoming voice clip starts only after the current one ends (never overlaps).
+  function playQueue() {
+    if (C.playing || C.blocked || !C.queue.length) return;
+    while (C.queue.length) { const id = C.queue.shift(); if (C.msgs.some(x => x.id === id)) { play(id, true); return; } }
+  }
 
   C.init = function (api) {
     C.api = api;

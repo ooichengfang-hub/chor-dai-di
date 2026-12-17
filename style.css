@@ -259,3 +259,37 @@ input:focus{border-color:var(--gold)}
 }
 @media (max-width:960px) and (orientation:landscape){.chat-drawer{width:min(340px,62vw)}}
 @media (max-height:520px){.chat-head{padding:6px 10px}.chat-quick{padding:5px 8px 2px}.quick-btn{padding:3px 9px;font-size:12.5px}.chat-input-row,.chat-rec-row{padding:5px 8px 6px}.chat-pill{top:40px;font-size:12.5px;padding:5px 12px}.chat-list{padding:6px 10px;gap:6px}}
+
+/* ---------- Live Voice (Discord-style) ---------- */
+.voice-btn.on,.voice-fab.on,.voice-chat-btn.on{background:linear-gradient(#2e9e5b,#176b3a);border-color:#7dffb0;color:#fff}
+.voice-lbl{font-size:12px}
+.voice-fab{position:fixed;left:18px;bottom:18px;z-index:80;border:2px solid var(--gold);border-radius:999px;padding:10px 16px;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(#1d6b5a,#0b3b33);box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.voice-chat-btn{flex:none;border:1px solid rgba(226,184,74,.5);border-radius:8px;background:rgba(255,255,255,.08);color:#fff;font-size:15px;padding:2px 7px;margin-left:auto;margin-right:6px}
+.voice-panel{position:fixed;top:56px;right:14px;z-index:150;width:min(300px,92vw);background:linear-gradient(#123f36,#0a2a25);border:2px solid var(--gold);border-radius:14px;padding:12px 14px;color:#fff;box-shadow:0 12px 30px rgba(0,0,0,.55)}
+.vp-title{font-weight:800;font-size:16px;margin-bottom:6px}.vp-title small{opacity:.75;font-weight:600}
+.vp-info{font-size:13px;opacity:.9;margin-bottom:8px}
+.vp-members,.vl-members{display:flex;flex-wrap:wrap;gap:6px}
+.vp-members{margin-bottom:10px}
+.vp-btns{display:flex;gap:8px;justify-content:flex-end}
+.vp-notice{margin-top:8px;font-size:12.5px;color:#ffd0c8;background:rgba(229,57,53,.18);border-radius:8px;padding:6px 8px}
+.vpill{display:inline-flex;align-items:center;gap:3px;padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.35);border:1.5px solid rgba(255,255,255,.18);font-size:12.5px;font-weight:700;transition:box-shadow .12s,border-color .12s}
+.vpill.speaking{border-color:#4dff88;box-shadow:0 0 0 3px rgba(77,255,136,.35),0 0 14px rgba(77,255,136,.8);animation:vspeak 1s ease-in-out infinite}
+.vpill.muted{opacity:.75}
+@keyframes vspeak{0%,100%{box-shadow:0 0 0 2px rgba(77,255,136,.35),0 0 10px rgba(77,255,136,.6)}50%{box-shadow:0 0 0 5px rgba(77,255,136,.25),0 0 18px rgba(77,255,136,.9)}}
+.voice-live-bar{position:fixed;left:12px;top:48px;transform:none;z-index:90;display:flex;align-items:center;gap:8px;max-width:96vw;padding:5px 8px 5px 12px;border-radius:999px;background:rgba(8,34,28,.92);border:1.5px solid #4dff88;box-shadow:0 6px 18px rgba(0,0,0,.45);color:#fff;font-size:13px}
+.vl-title{font-weight:800;white-space:nowrap}
+.vl-btn{border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:4px 10px;font-weight:800;font-size:12.5px;color:#fff;background:rgba(255,255,255,.1);white-space:nowrap}
+.vl-btn.muted{background:#b8860b;border-color:#ffe28a}
+.vl-btn.leave{background:#a3262a;border-color:#ff8a80}
+.plate.voice-speaking{border-color:#4dff88 !important;box-shadow:0 0 0 3px rgba(77,255,136,.45),0 0 22px rgba(77,255,136,.85) !important}
+.plate.voice-in .avatar{outline:2px solid rgba(77,255,136,.35);outline-offset:1px}
+.voice-tap{position:fixed;left:50%;top:90px;transform:translateX(-50%);z-index:210;border:2px solid #7dffb0;border-radius:999px;padding:9px 18px;font-weight:800;font-size:14px;color:#fff;background:linear-gradient(#2e9e5b,#176b3a);box-shadow:0 8px 22px rgba(0,0,0,.5);animation:vspeak 1.2s ease-in-out infinite}
+@media (max-width:760px){
+  .voice-lbl{display:none}
+  .voice-live-bar{top:40px;left:6px;gap:5px;padding:4px 6px 4px 9px;font-size:12px}
+  .vl-members .vpill{font-size:11.5px;padding:2px 7px}
+  .voice-panel{top:46px}
+}
+@media (max-width:760px) and (orientation:portrait){body.voice-on .voice-live-bar{top:auto;left:8px;bottom:calc(var(--cw,70px)*1.45 + 96px)}}
+@media (max-width:960px) and (orientation:landscape){body.voice-on .voice-live-bar{left:auto;right:8px;top:38px;bottom:auto}}
+@media (max-width:760px) and (orientation:portrait){body.voice-on .voice-live-bar{bottom:auto;top:56%;left:50%;transform:translateX(-50%);flex-wrap:nowrap;white-space:nowrap;padding:3px 6px 3px 9px}body.voice-on .voice-live-bar .vl-members{flex-wrap:nowrap}body.voice-on .voice-live-bar .vl-title{font-size:11.5px}}
