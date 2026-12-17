@@ -1,0 +1,43 @@
+# 锄大D Chor Dai Di — Big Two (4 players)
+
+**Play now:** https://ooichengfang-hub.github.io/chor-dai-di/
+
+A polished browser version of **Chor Dai Di (Big Two / 锄大D)** played with **Malaysian / Hong Kong Cantonese rules**. Play solo against 3 smart bots, or open an online room for 1–4 friends (empty seats are filled by bots). No install, no sign-up, no server: just static files plus peer-to-peer WebRTC.
+
+![Table](screenshots/table.png)
+
+## Features
+- Full 52-card deck, 4 seats (South = you, East, North, West). Play goes **counter-clockwise** (South → East → North → West).
+- Rules engine (`engine.js`): Single, Pair, Triple and all 5-card hands (Straight, Flush, Full House, Four of a Kind + 1, Straight Flush), the 3♦ opening rule, passing and free control, and itemised scoring.
+- **Smart AI bots**: always open with 3♦ inside a combo, prefer shedding 5-card hands when leading, beat with the lowest winning combo, avoid breaking pairs, save 2♠ / 2s / bombs early, and block a player who is down to their last card.
+- **Easy card selection**: tap a card, or drag across several. A live preview badge shows what your selection makes (for example `Full House (9s)`) or why it can't be played (`does not beat Pair of Jacks`, `opening play must include 3♦`).
+- Buttons: **Play, Pass, Clear, Hint** (cycles through legal plays, starting with the bot's recommended move), **Sort: Rank / Suit**, **Rules**, **Sound**. Keyboard: Enter = play, P = pass, H = hint, S = sort, Esc = clear.
+- **"1 card left!" / "2 cards left"** warning badges on opponents.
+- Crisp custom SVG cards (no image files) and a felt table with a wooden rim. Synthesised Web Audio effects: deal riffle, select tick, card slap, a heavy slam with shimmer for bombs, straight flushes and 2♠, a pass whoosh and a win fanfare. Sound can be muted.
+- Responsive on desktop and mobile. Landscape works best on phones.
+
+## Ruleset defaults
+| Topic | Rule |
+|---|---|
+| Rank | 3 < 4 < 5 < 6 < 7 < 8 < 9 < 10 < J < Q < K < A < 2 |
+| Suit | ♦ < ♣ < ♥ < ♠ (lowest card 3♦, highest card 2♠) |
+| Opening | The 3♦ holder leads each round, and the first play must include 3♦ |
+| Following | Same number of cards, higher combo, or Pass. A pass does not lock you out of the trick |
+| Free control | After 3 passes in a row, the last player to play leads anything. You can't pass with free control |
+| Pair | Higher rank wins. On equal rank, the pair holding the higher suit wins (K♠K♦ beats K♥K♣) |
+| 5-card order | Straight < Flush < Full House < Four of a Kind + 1 < Straight Flush |
+| Straights | 3-4-5-6-7 is the lowest … 10-J-Q-K-A, then A-2-3-4-5, then 2-3-4-5-6 is the highest. No J-Q-K-A-2 wrap. A tie goes to the suit of the top card (the 2 in A-2-3-4-5 and 2-3-4-5-6) |
+| Flush | Compare the highest rank, then the next, down all 5 cards. If all 5 ranks tie, the higher suit wins |
+| Full House / 4+1 | Compare the rank of the triple / the four |
+| Scoring | Each loser pays for the cards left in hand: 1–9 cards ×1, 10–12 cards ×2 (炒双), 13 cards ×3 (炒三). The winner collects the total. Scores carry across rounds |
+
+## Online play
+- Click **Host a Room** to get a 4-character code and an invite link (`?room=CODE`). Friends open the link, or type the code, and press **Join**. The host presses **Start Game**, and bots fill any empty seats.
+- The game is **host-authoritative**: the host's browser holds the real game state and sends each player a sanitised view. You only receive your own cards, plus the number of cards everyone else holds.
+- The connection uses PeerJS (bundled in `vendor/`, so there's no CDN dependency). Peer IDs start with `cdd-room-`. Guests re-send `hello` every 500 ms until the host welcomes them, so a slow handshake never leaves anyone stuck.
+- If a guest leaves mid-game, a bot takes over their seat. Very strict corporate or mobile networks can block peer-to-peer connections; switching to Wi-Fi or a hotspot usually fixes this.
+
+## Files
+`index.html` · `style.css` · `engine.js` (rules, AI, scoring, game state; also runs under Node) · `cards.js` (SVG cards) · `audio.js` (Web Audio) · `app.js` (UI, game loop, networking) · `vendor/peerjs.min.js`
+
+Run it locally with `python3 -m http.server` and open http://localhost:8000/.

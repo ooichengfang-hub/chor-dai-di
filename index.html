@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b3b33">
+<title>Chor Dai Di 锄大D — Big Two (4 Players)</title>
+<meta name="description" content="Play Chor Dai Di (Big Two / 锄大D) with Malaysian & Hong Kong Cantonese rules — solo vs 3 smart bots or online with friends.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='18' y='6' width='64' height='88' rx='8' fill='%23fff' stroke='%23c9971c' stroke-width='4'/%3E%3Ctext x='50' y='66' font-size='44' text-anchor='middle' font-family='Arial' font-weight='800' fill='%23111'%3E2%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <!-- TITLE -->
+  <section id="screen-title" class="screen">
+    <div class="panel title-panel">
+      <div class="logo-fan" aria-hidden="true"><div class="lf c1"></div><div class="lf c2"></div><div class="lf c3"></div><div class="lf c4"></div><div class="lf c5"></div></div>
+      <h1><span class="zh">锄大D</span> Chor Dai Di</h1>
+      <p class="sub">Big Two · 4 players · Malaysian / Hong Kong rules</p>
+      <label class="field"><span>Your name</span><input id="nameInput" maxlength="14" autocomplete="nickname" placeholder="Your name"></label>
+      <button id="soloBtn" class="btn gold big">▶ Play Solo <small>vs 3 Bots</small></button>
+      <div class="online-box">
+        <div class="ob-title">Online room · 1–4 players</div>
+        <button id="hostBtn" class="btn teal">Host a Room</button>
+        <div class="join-row"><input id="codeInput" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="joinBtn" class="btn">Join</button></div>
+      </div>
+      <div id="titleStatus" class="status" role="status"></div>
+      <div class="title-links"><button class="link" data-open="rulesModal">📖 Rules</button><button class="link soundToggle">🔊 Sound on</button></div>
+    </div>
+  </section>
+
+  <!-- LOBBY -->
+  <section id="screen-lobby" class="screen hidden">
+    <div class="panel lobby-panel">
+      <h2>Room <span id="roomCode" class="code">----</span></h2>
+      <div class="invite"><span id="inviteLink" class="link-text"></span></div>
+      <div class="invite-btns"><button id="copyBtn" class="btn small">📋 Copy Invite Link</button><button id="shareBtn" class="btn small hidden">↗ Share</button></div>
+      <div id="lobbySeats" class="lobby-seats"></div>
+      <p class="hint-text">Empty seats are filled by AI Bots when the game starts.</p>
+      <div id="lobbyStatus" class="status"></div>
+      <div class="lobby-btns"><button id="leaveLobbyBtn" class="btn">Leave</button><button id="startBtn" class="btn gold">Start Game ▶</button></div>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section id="screen-game" class="screen hidden">
+    <div class="table" id="table">
+      <div class="hud">
+        <div class="hud-left"><span id="roundLabel" class="pill">Round 1</span><span id="modeLabel" class="pill dim"></span></div>
+        <div id="scoreStrip" class="score-strip"></div>
+        <div class="hud-right">
+          <button id="sortBtn" class="icon-btn" title="Sort cards">⇅ <span>Rank</span></button>
+          <button class="icon-btn" data-open="rulesModal" title="Rules">📖</button>
+          <button class="icon-btn soundToggle" title="Sound">🔊</button>
+          <button id="leaveBtn" class="icon-btn" title="Leave table">✕</button>
+        </div>
+      </div>
+      <div class="opp" id="seat-2" data-rel="2"></div>
+      <div class="opp" id="seat-3" data-rel="3"></div>
+      <div class="opp" id="seat-1" data-rel="1"></div>
+      <div class="center">
+        <div id="pile" class="pile"></div>
+        <div id="pileLabel" class="pile-label"></div>
+        <div id="status" class="table-status"></div>
+      </div>
+      <div class="me-tag" id="seat-0" data-rel="0"></div>
+    </div>
+    <div class="dock" id="dock">
+      <div class="controls">
+        <div id="preview" class="preview">—</div>
+        <div class="btn-row">
+          <button id="clearBtn" class="btn small">Clear</button>
+          <button id="hintBtn" class="btn small">💡 Hint</button>
+          <button id="passBtn" class="btn small red">Pass</button>
+          <button id="playBtn" class="btn small gold">Play ▶</button>
+        </div>
+      </div>
+      <div id="hand" class="hand"></div>
+    </div>
+  </section>
+</div>
+
+<!-- RESULT -->
+<div id="resultModal" class="modal hidden"><div class="modal-card result-card">
+  <h2 id="resultTitle">Round over</h2>
+  <div id="resultBody"></div>
+  <div class="modal-btns"><button id="resultLeaveBtn" class="btn">Leave Table</button><button id="nextBtn" class="btn gold">Next Round ▶</button><span id="waitNext" class="hint-text hidden">Waiting for the host to deal the next round…</span></div>
+</div></div>
+
+<!-- RULES -->
+<div id="rulesModal" class="modal hidden"><div class="modal-card rules-card">
+  <button class="close" data-close>✕</button>
+  <h2>Chor Dai Di 锄大D — Rules (Malaysian / HK)</h2>
+  <div class="rules-body">
+    <h3>Cards</h3>
+    <p>52 cards, 4 players, 13 each. Rank (low → high): <b>3 4 5 6 7 8 9 10 J Q K A 2</b>. Suit (low → high): <b class="r">♦︎</b> &lt; <b>♣︎</b> &lt; <b class="r">♥︎</b> &lt; <b>♠︎</b>. Lowest card 3♦︎, highest 2♠︎.</p>
+    <h3>Play</h3>
+    <ul>
+      <li>The player holding <b>3♦︎</b> leads every round, and that first play <b>must include 3♦︎</b> (single, pair, triple or 5-card hand).</li>
+      <li>Play passes counter-clockwise (South → East → North → West). Each player must beat the table with the <b>same number of cards</b>, or Pass.</li>
+      <li>Passing does not lock you out — you may play again when it comes back round.</li>
+      <li>When the other 3 players pass in a row, the table clears and the last player gets <b>free control</b> to lead anything. You cannot pass with free control.</li>
+      <li>First to empty their hand wins the round.</li>
+    </ul>
+    <h3>Hands &amp; how they compare</h3>
+    <ul>
+      <li><b>Single</b> — rank first, then suit (2♠︎ is top).</li>
+      <li><b>Pair</b> — higher rank wins; same rank → the pair holding the higher suit wins (K♠︎K♦︎ beats K♥︎K♣︎).</li>
+      <li><b>Triple</b> — higher rank wins.</li>
+      <li><b>5-card hands</b>, weakest to strongest category: <b>Straight &lt; Flush &lt; Full House &lt; Four of a Kind + 1 &lt; Straight Flush</b>. Any higher category beats any lower one.
+        <ul>
+          <li><b>Straight</b>: 3-4-5-6-7 is lowest … 10-J-Q-K-A, then A-2-3-4-5, then 2-3-4-5-6 (highest). No wrap-around (J-Q-K-A-2 is not a straight). Ties: the suit of the top card (the 2 in A-2-3-4-5 / 2-3-4-5-6).</li>
+          <li><b>Flush</b>: compare the highest card's rank, then the next highest, down all five; if all five ranks tie, the higher suit wins.</li>
+          <li><b>Full House</b>: rank of the triple. <b>Four of a Kind + 1</b>: rank of the four.</li>
+          <li><b>Straight Flush</b>: compares like a straight (top card, then suit).</li>
+        </ul></li>
+    </ul>
+    <h3>Scoring</h3>
+    <p>Each loser pays the winner for cards left in hand: <b>1–9 cards ×1</b>, <b>10–12 cards ×2</b> (炒双 double), <b>13 cards ×3</b> (炒三 triple — never played a card). The winner collects the total. Scores carry across rounds.</p>
+    <h3>Controls</h3>
+    <p>Tap cards (or drag across them) to select. The badge shows what your selection makes. Keyboard: <b>Enter</b> play, <b>P</b> pass, <b>H</b> hint, <b>Esc</b> clear, <b>S</b> sort.</p>
+  </div>
+</div></div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="vendor/peerjs.min.js"></script>
+<script src="engine.js"></script>
+<script src="cards.js"></script>
+<script src="audio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
